@@ -310,7 +310,7 @@ function render() {
   for (const it of scene.items) {
     if (DEBUG.only && it.id !== DEBUG.only) continue;
     if (!it.dynamic) {
-      drawStatic(ctx, it.part.canvas, it.part.offset);
+      drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
       continue;
     }
     const d = maxDisp(it.mesh);
@@ -320,10 +320,10 @@ function render() {
       ctx.translate(pv.x, pv.y);
       ctx.scale(breathScale, breathScale);
       ctx.translate(-pv.x, -pv.y);
-      drawStatic(ctx, it.part.canvas, it.part.offset);
+      drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
       ctx.restore();
     } else {
-      drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, 1.06, state.showMesh);
+      drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, 1.06, state.showMesh, it.part.pr || 1);
     }
   }
 
@@ -690,9 +690,15 @@ function runProbe(mode, steps) {
       return {sim: tSim / N, draw: tDraw / N};
     };
 
-    // 静止态
+    // 先热身，避免把 JIT / 首次上传的开销算进去
     pointer.active = false;
     pointer.targetPress = 0;
+    for (let i = 0; i < 8; i++) {
+      simulate(dt);
+      render();
+    }
+
+    // 静止态
     const idle = run();
 
     // 按压态（最坏的交互情况）

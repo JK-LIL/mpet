@@ -79,12 +79,13 @@ function drawTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1
  * @param {number} grow 三角形外扩系数
  * @param {boolean} wire 是否画网格线（调试）
  */
-export function drawWarpedPart(ctx, img, mesh, offset, grow = 1.05, wire = false) {
+export function drawWarpedPart(ctx, img, mesh, offset, grow = 1.05, wire = false, pr = 1) {
   const {cols, rows, parts} = mesh;
   const idx = (c, r) => r * (cols + 1) + c;
 
-  // 源坐标 = 静止位置 - 偏移
-  const src = (i) => [parts[i].ox - offset.x, parts[i].oy - offset.y];
+  // 源坐标要换算到位图的**像素**坐标（部件是按 pr 倍超采样光栅化的）
+  // pr 由调用方传入（部件位图相对世界坐标的倍率）
+  const src = (i) => [(parts[i].ox - offset.x) * pr, (parts[i].oy - offset.y) * pr];
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -145,6 +146,6 @@ export function drawWarpedPart(ctx, img, mesh, offset, grow = 1.05, wire = false
 }
 
 /** 不形变时直接整张画（部件完全静止时省掉逐三角形开销） */
-export function drawStatic(ctx, img, offset) {
-  ctx.drawImage(img, offset.x, offset.y);
+export function drawStatic(ctx, img, offset, pr = 1) {
+  ctx.drawImage(img, offset.x, offset.y, img.width / pr, img.height / pr);
 }

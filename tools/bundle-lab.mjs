@@ -90,6 +90,8 @@ function alphaBounds(canvas) {
   return x1 < 0 ? null : {x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1};
 }
 
+const RS = 1.5;
+
 async function loadParts() {
   const ids = ${JSON.stringify(Object.keys(embed))};
   const imgs = ids.map((id) => svgToImage(EMBEDDED[id].svg));
@@ -98,16 +100,19 @@ async function loadParts() {
     const id = ids[i];
     const img = await imgs[i];
     const full = document.createElement('canvas');
-    full.width = 1280;
-    full.height = 900;
-    full.getContext('2d').drawImage(img, 0, 0, 1280, 900);
+    full.width = Math.round(1280 * RS);
+    full.height = Math.round(900 * RS);
+    const fctx = full.getContext('2d');
+    fctx.imageSmoothingQuality = 'high';
+    fctx.drawImage(img, 0, 0, full.width, full.height);
     const b = alphaBounds(full);
     if (!b) continue;
     const crop = document.createElement('canvas');
     crop.width = b.w;
     crop.height = b.h;
     crop.getContext('2d').drawImage(full, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-    out.push({id, kind: EMBEDDED[id].kind, canvas: crop, offset: {x: b.x, y: b.y}, bounds: b});
+    const wb = {x: b.x / RS, y: b.y / RS, w: b.w / RS, h: b.h / RS};
+    out.push({id, kind: EMBEDDED[id].kind, canvas: crop, pr: RS, offset: {x: wb.x, y: wb.y}, bounds: wb});
   }
   return out;
 }

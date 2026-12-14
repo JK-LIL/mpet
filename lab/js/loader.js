@@ -8,6 +8,8 @@
 
 const W = 1280;
 const H = 900;
+/** 光栅化倍率：比世界坐标大一点，放大显示时才不糊（1.5 约等于 1.5× 超采样） */
+const RS = 1.5;
 
 function getSync(url) {
   const x = new XMLHttpRequest();
@@ -77,10 +79,11 @@ export async function loadParts(base = 'assets/parts') {
 
     // 先整张画到临时 canvas（部件坐标系 = 设计稿坐标系）
     const full = document.createElement('canvas');
-    full.width = W;
-    full.height = H;
+    full.width = Math.round(W * RS);
+    full.height = Math.round(H * RS);
     const fctx = full.getContext('2d');
-    fctx.drawImage(img, 0, 0, W, H);
+    fctx.imageSmoothingQuality = 'high';
+    fctx.drawImage(img, 0, 0, full.width, full.height);
 
     const b = alphaBounds(full);
     if (!b) {
@@ -94,12 +97,14 @@ export async function loadParts(base = 'assets/parts') {
     crop.height = b.h;
     crop.getContext('2d').drawImage(full, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
 
+    const worldBounds = {x: b.x / RS, y: b.y / RS, w: b.w / RS, h: b.h / RS};
     out.push({
       id: p.id,
       kind: p.kind,
       canvas: crop,
-      offset: {x: b.x, y: b.y},
-      bounds: b,
+      pr: RS, // 位图像素 / 世界单位
+      offset: {x: worldBounds.x, y: worldBounds.y},
+      bounds: worldBounds,
     });
   }
 

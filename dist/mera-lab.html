@@ -323,6 +323,8 @@ function alphaBounds(canvas) {
   return x1 < 0 ? null : {x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1};
 }
 
+const RS = 1.5;
+
 async function loadParts() {
   const ids = ["shadow","tail","ears","body","hair","ahoge"];
   const imgs = ids.map((id) => svgToImage(EMBEDDED[id].svg));
@@ -331,16 +333,19 @@ async function loadParts() {
     const id = ids[i];
     const img = await imgs[i];
     const full = document.createElement('canvas');
-    full.width = 1280;
-    full.height = 900;
-    full.getContext('2d').drawImage(img, 0, 0, 1280, 900);
+    full.width = Math.round(1280 * RS);
+    full.height = Math.round(900 * RS);
+    const fctx = full.getContext('2d');
+    fctx.imageSmoothingQuality = 'high';
+    fctx.drawImage(img, 0, 0, full.width, full.height);
     const b = alphaBounds(full);
     if (!b) continue;
     const crop = document.createElement('canvas');
     crop.width = b.w;
     crop.height = b.h;
     crop.getContext('2d').drawImage(full, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-    out.push({id, kind: EMBEDDED[id].kind, canvas: crop, offset: {x: b.x, y: b.y}, bounds: b});
+    const wb = {x: b.x / RS, y: b.y / RS, w: b.w / RS, h: b.h / RS};
+    out.push({id, kind: EMBEDDED[id].kind, canvas: crop, pr: RS, offset: {x: wb.x, y: wb.y}, bounds: wb});
   }
   return out;
 }
@@ -821,12 +826,13 @@ function drawTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1
  * @param {number} grow 三角形外扩系数
  * @param {boolean} wire 是否画网格线（调试）
  */
-function drawWarpedPart(ctx, img, mesh, offset, grow = 1.05, wire = false) {
+function drawWarpedPart(ctx, img, mesh, offset, grow = 1.05, wire = false, pr = 1) {
   const {cols, rows, parts} = mesh;
   const idx = (c, r) => r * (cols + 1) + c;
 
-  // 源坐标 = 静止位置 - 偏移
-  const src = (i) => [parts[i].ox - offset.x, parts[i].oy - offset.y];
+  // 源坐标要换算到位图的**像素**坐标（部件是按 pr 倍超采样光栅化的）
+  // pr 由调用方传入（部件位图相对世界坐标的倍率）
+  const src = (i) => [(parts[i].ox - offset.x) * pr, (parts[i].oy - offset.y) * pr];
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -887,8 +893,8 @@ function drawWarpedPart(ctx, img, mesh, offset, grow = 1.05, wire = false) {
 }
 
 /** 不形变时直接整张画（部件完全静止时省掉逐三角形开销） */
-function drawStatic(ctx, img, offset) {
-  ctx.drawImage(img, offset.x, offset.y);
+function drawStatic(ctx, img, offset, pr = 1) {
+  ctx.drawImage(img, offset.x, offset.y, img.width / pr, img.height / pr);
 }
 
 
@@ -1446,7 +1452,7 @@ function render() {
   for (const it of scene.items) {
     if (DEBUG.only && it.id !== DEBUG.only) continue;
     if (!it.dynamic) {
-      drawStatic(ctx, it.part.canvas, it.part.offset);
+      drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
       continue;
     }
     const d = maxDisp(it.mesh);
@@ -1456,10 +1462,10 @@ function render() {
       ctx.translate(pv.x, pv.y);
       ctx.scale(breathScale, breathScale);
       ctx.translate(-pv.x, -pv.y);
-      drawStatic(ctx, it.part.canvas, it.part.offset);
+      drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
       ctx.restore();
     } else {
-      drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, 1.06, state.showMesh);
+      drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, 1.06, state.showMesh, it.part.pr || 1);
     }
   }
 
@@ -1826,9 +1832,15 @@ function runProbe(mode, steps) {
       return {sim: tSim / N, draw: tDraw / N};
     };
 
-    // 静止态
+    // 先热身，避免把 JIT / 首次上传的开销算进去
     pointer.active = false;
     pointer.targetPress = 0;
+    for (let i = 0; i < 8; i++) {
+      simulate(dt);
+      render();
+    }
+
+    // 静止态
     const idle = run();
 
     // 按压态（最坏的交互情况）
