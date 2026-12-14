@@ -1,4 +1,4 @@
-/** Mera · the pearl coat. Run `node design/hd/build-mera-hd.mjs` from any directory.
+/** Mera · the pearl coat. Run `node build-mera-hd.mjs` in this revision directory.
  * All geometry, pigment and texture are vector. No runtime assets or web fonts.
  * Master units are 1280 × 900. Native output is 1920 × 1350.
  */
@@ -205,11 +205,31 @@ muzzle+=S('M364 544 L364 559 C359 572 342 572 335 562 M364 559 C370 572 387 572 
 const nose='M346 531 C349 523 377 523 382 530 Q385 537 371 547 Q364 553 357 547 Q343 538 346 531Z';
 muzzle+=blur(T('translate(0 4)',P(nose,'#9a5972',.53)),2)+P(nose,'@truffle')+S(nose,'#94506c',1.35,.84)+P('M348 535 Q355 532 358 543 Q355 539 352 540Z M380 535 Q373 532 370 543 Q374 539 376 540Z','#8d425e',.87)+E(358,530,6,2.4,'#fff2e8',.89)+C(368,530,1.6,'#fff3ea',.8);
 face+=G(muzzle,'id="muzzleAndSmile"');
-// Crown curl. Its base merges into the crown rather than ending in a seam.
+// Two springy curls with a quiet, blended root. Keep four 24-strand guides
+// to consume the original stream up to the resting-pose illustration.
 L('curlLight','fffef8 fffffb f6eef9 ddd2eb/0',0,.35,0,1);
-const curlD='M311 270 Q323 238 295 198 Q327 209 337 240 C340 149 421 108 467 185 C425 163 391 196 391 239 Q414 213 435 220 Q407 235 410 279 Q383 272 361 307 Q359 281 346 274 L321 295Z';
-let crown=blur(E(367,266,84,29,'@ao',.43),7)+P(curlD,'@curlLight')+S('M318 241 Q313 216 295 198 Q327 209 337 240 C340 149 421 108 467 185 C425 163 391 196 391 239 Q414 213 435 220 Q420 225 410 249','#9683af',1.8,.72);
-crown+=P('M350 272 Q349 162 434 162 Q383 175 377 253 L359 299Z','@snow',.84)+S('M349 210 Q364 130 433 159 M393 224 Q406 183 431 183','#fff',2.7,.87)+fur([[349,256,353,155,430,138,466,183,7],[377,241,378,207,401,160,462,180,8],[322,261,332,240,306,206,294,197,5],[409,241,381,279,376,283,361,307,10]],24,.65);
+const crest='M320 254 C328 229 314 204 284 214 C297 185 332 188 345 218 C344 162 395 113 442 149 C469 173 449 206 426 195 C420 192 417 186 419 181 C424 193 444 181 431 168 C410 149 373 185 387 238 C396 216 419 211 432 221 C416 220 405 235 402 259';
+const curlD=crest+' Q383 284 353 284 Q327 281 320 254Z';
+const curlFibres=fur([[347,233,337,147,407,125,445,153,5],[378,222,372,175,402,153,428,168,5],[336,242,336,206,308,190,285,214,5],[398,251,402,230,412,218,430,221,3]],24,.57);
+const sheetSeed=seed;
+let crown=G(blur(E(361,251,68,23,'@ao',.36),7)+P(curlD,'@curlLight')+S(crest,'#9783af',1.6,.77)+P('M350 232 C348 157 402 129 436 153 C396 139 367 182 371 222 Q368 260 352 273Z','@snow',.82)+S('M349 198 C353 162 388 133 421 144 M292 207 Q318 190 335 218 M449 159 Q463 183 436 195','#fff',2.35,.88)+curlFibres,'id="springCurls"');
+// The light and shadow of each lock fade at its root. Its lower edge floats
+// above the eyebrows and leads into the existing strands along the temples.
+L('fringeLight','fffaf2/0 fffcf8/.72 fffef9/.97 fcf7f8 f0e6f4',0,0,0,1);
+L('fringeDepth','927ca8/0 927ca8/.08 927ca8/.56',0,.1,0,1);
+function forelock(d,edge,flow,opacity=1){
+ const shade=blur(T('translate(1 6)',P(d,'@fringeDepth',.64*opacity)),4);
+ return shade+P(d,'@fringeLight',opacity)+S(edge,'#9d86ad',1.06,.32*opacity)+fur(flow,16,.45*opacity,'#ae95b0',.84);
+}
+crown+=fur([[385,143,424,122,478,176,439,197,3],[369,169,396,124,466,160,439,186,4],[424,193,434,198,450,191,448,179,2]],16,.49,'#a78bb0',.68);
+let bangs=forelock('M352 245 C281 245 235 304 208 345 C258 344 317 311 352 245Z', 'M208 345 Q253 342 284 319',[[325,261,286,267,258,333,208,345,6],[316,274,285,314,281,325,234,339,4]],.79);
+bangs+=forelock('M376 246 C439 254 475 303 512 352 C463 344 409 315 376 246Z','M512 352 Q473 343 440 317',[[397,258,449,274,452,320,512,352,8],[437,296,456,321,481,341,511,352,4]],.81);
+bangs+=forelock('M368 240 C356 286 318 350 255 354 Q272 347 282 328 Q268 332 255 331 C305 309 300 245 368 240Z','M339 304 Q304 352 255 354 Q272 347 282 328',[[344,253,301,265,317,325,258,354,7],[352,256,344,295,305,344,258,354,6],[325,260,302,277,299,312,257,330,3]],.96);
+bangs+=forelock('M355 240 C444 238 414 311 480 344 Q454 347 436 337 Q445 349 458 356 C405 354 364 318 355 240Z','M405 337 Q432 356 458 356 Q445 349 436 337 Q454 347 480 344',[[391,256,434,274,418,327,480,344,6],[373,257,397,302,391,337,457,356,6]],.89);
+bangs+=forelock('M333 241 C328 291 303 314 307 341 Q322 332 328 323 Q324 347 303 365 C364 353 391 311 389 247 Q371 232 333 241Z','M306 341 Q322 332 328 323 Q324 347 303 365 Q357 354 376 311',[[349,255,342,311,361,323,304,365,8],[381,258,381,310,349,350,304,365,5],[333,270,331,300,306,313,307,340,4]]);
+bangs+=forelock('M355 241 C406 242 384 311 421 331 Q399 334 384 318 Q394 347 378 367 C376 323 321 301 355 241Z','M379 367 Q394 347 384 318 Q399 334 421 331',[[374,259,397,275,378,308,421,331,6],[354,266,342,312,386,322,378,367,6]],.98);
+crown+=G(bangs,'id="softForelocks"');
+seed=sheetSeed;
 // Reference plate. The smaller vignette reuses the character's editable masses.
 const text=(x,y,copy,size=12,color=deep,spacing=0,attr='')=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="'DejaVu Sans',sans-serif" font-size="${size}" letter-spacing="${spacing}" fill="${color}" ${attr}>${copy}</text>`;
 const label=(x,y,v,n=11,space=2)=>text(x,y,v,n,'#725a8b',space,'font-weight="bold"');
