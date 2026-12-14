@@ -1,0 +1,7 @@
+# 预览/截图临时目录
+headless-browser-*/
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+*.log
