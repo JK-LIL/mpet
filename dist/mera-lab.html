@@ -367,7 +367,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DEFAULTS = {
   // ---- 物理基底 ----
   gravity: 0, // 默认不加重力：角色是坐在地上的，重力会让它一直处于形变状态、白白拖慢渲染
-  damping: 0.06, // 每步速度损失（0~1）
+  damping: 0.04, // 每步速度损失（0~1）；0.04 回弹时有一点过冲，比较"肉"
   iterations: 4,
   substeps: 2,
   maxSpeed: 5200,
