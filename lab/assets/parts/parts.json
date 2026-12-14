@@ -1,0 +1,90 @@
+{
+  "source": "design/hd/mera-hd.svg",
+  "sourceSha256": "e856422c7702f021a569bba14fa5b6715acf57360f94588d79fd86e146ed5f5c",
+  "viewBox": [
+    0,
+    0,
+    1280,
+    900
+  ],
+  "excluded": [
+    "background",
+    "layout"
+  ],
+  "parts": [
+    {
+      "id": "shadow",
+      "kind": "shadow",
+      "layers": [
+        "ground-shadow"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "shadow.svg",
+      "bytes": 19414
+    },
+    {
+      "id": "tail",
+      "kind": "chain",
+      "layers": [
+        "tail"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "tail.svg",
+      "bytes": 87681
+    },
+    {
+      "id": "ears",
+      "kind": "spring",
+      "layers": [
+        "ears"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "ears.svg",
+      "bytes": 40486
+    },
+    {
+      "id": "body",
+      "kind": "soft",
+      "layers": [
+        "haunches",
+        "body",
+        "chest-ruff",
+        "limbs",
+        "face"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "body.svg",
+      "bytes": 176323
+    },
+    {
+      "id": "hair",
+      "kind": "soft",
+      "layers": [
+        "ahoge"
+      ],
+      "onlyChildren": null,
+      "dropChildren": [
+        "springCurls"
+      ],
+      "file": "hair.svg",
+      "bytes": 84914
+    },
+    {
+      "id": "ahoge",
+      "kind": "spring",
+      "layers": [
+        "ahoge"
+      ],
+      "onlyChildren": [
+        "springCurls"
+      ],
+      "dropChildren": null,
+      "file": "ahoge.svg",
+      "bytes": 33301
+    }
+  ]
+}

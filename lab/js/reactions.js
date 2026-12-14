@@ -1,0 +1,72 @@
+/**
+ * reactions.js —— 被摸之后的"性格反应"
+ *
+ * 物理只负责"形变"，这里负责"表情"。被摸的时候如果只有一块肉凹下去，
+ * 那是橡皮，不是宠物。所以要加：
+ *   - 耳朵抖一下
+ *   - 尾巴摆起来（越摸越摆）
+ *   - 呆毛跟着晃
+ *
+ * 实现很省：直接往质点坐标上加位移（Verlet 里等价于给速度），
+ * 剩下的交给约束求解自己化解。
+ */
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+export class Reactions {
+  constructor() {
+    this.energy = 0; // 0~1：摸头强度
+    this.phase = 0; // 摆动相位
+  }
+
+  /**
+   * @param {object} ctx {items, pointer, dt}
+   */
+  update({items, pointer, dt}) {
+    const moving = pointer.active && pointer.dragging;
+    const speed = Math.hypot(pointer.vx || 0, pointer.vy || 0);
+    const target = moving ? clamp(speed / 6, 0, 1) : 0;
+
+    // 越摸越兴奋，松手后慢慢平息
+    const k = target > this.energy ? 0.12 : 0.025;
+    this.energy += (target - this.energy) * k;
+    if (moving) this.energy = Math.max(this.energy, 0.18);
+
+    this.phase += dt * (6 + this.energy * 5);
+
+    const e = this.energy;
+    if (e < 0.01) return;
+
+    for (const it of items) {
+      if (!it.dynamic || !it.follow) continue;
+      const mesh = it.mesh;
+      if (!mesh) continue;
+
+      if (it.id === 'tail') {
+        // 尾巴：整条侧向摆，越靠尖幅度越大
+        for (const p of mesh.parts) {
+          const t = p.rootT ?? 0;
+          p.x += Math.sin(this.phase * 0.8 + t * 2.4) * e * 1.9 * t;
+        }
+      } else if (it.id === 'ears') {
+        // 耳朵：小幅度上下抖
+        for (const p of mesh.parts) {
+          const t = p.rootT ?? 0;
+          p.y += Math.sin(this.phase * 1.3 + t * 1.7) * e * 0.55 * t;
+        }
+      } else if (it.id === 'ahoge') {
+        // 呆毛：频率最高、最"没出息"的那根
+        for (const p of mesh.parts) {
+          const t = p.rootT ?? 0;
+          p.x += Math.sin(this.phase * 1.7 + 0.6) * e * 1.5 * t;
+          p.y += Math.cos(this.phase * 1.9) * e * 0.5 * t;
+        }
+      }
+    }
+  }
+
+  reset() {
+    this.energy = 0;
+    this.phase = 0;
+  }
+}

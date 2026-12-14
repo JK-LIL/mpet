@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#e3d8f4;overflow:hidden}
+#box{position:absolute;left:50%;top:50%;width:1280px;height:900px;transform-origin:0 0}
+iframe{border:0;width:1280px;height:900px;background:#e7dff3}
+</style></head><body>
+<div id="box"><iframe id="f"></iframe></div>
+<script>
+const q=new URLSearchParams(location.search);
+const u=q.get('u')||'index.html';
+const z=parseFloat(q.get('z')||'2');
+const cx=parseFloat(q.get('cx')||'380');
+const cy=parseFloat(q.get('cy')||'320');
+const f=document.getElementById('f');
+f.src=u;
+f.onload=()=>{
+  const box=document.getElementById('box');
+  box.style.transform=`translate(${-cx*z}px,${-cy*z}px) scale(${z})`;
+};
+</script></body></html>

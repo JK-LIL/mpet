@@ -1,0 +1,90 @@
+/**
+ * config.js —— 默认参数与调参面板的 schema
+ *
+ * 参数按「能让角色活起来」的顺序组织：
+ *   物理基底 → 软体手感 → 摸头交互 → 呼吸 → 各部件弹簧
+ */
+
+export const DEFAULTS = {
+  // ---- 物理基底 ----
+  gravity: 0, // 默认不加重力：角色是坐在地上的，重力会让它一直处于形变状态、白白拖慢渲染
+  damping: 0.06, // 每步速度损失（0~1）
+  iterations: 4,
+  substeps: 2,
+  maxSpeed: 5200,
+
+  // ---- 软体手感 ----
+  kStruct: 0.3,
+  kShear: 0.5,
+  kBend: 0.12,
+
+  // ---- 摸头交互 ----
+  pressForce: 60,
+  friction: 0.42,
+  radius: 72,
+  maxPush: 44,
+
+  // ---- 呼吸 ----
+  breathAmp: 0.012,
+  breathSpeed: 0.55,
+
+  // ---- 部件跟随 ----
+  followHair: 0.72,
+  followEars: 0.55,
+  followTail: 0.5,
+  followAhoge: 0.55,
+  earTipLag: 0.18,
+  ahogeTipLag: 0.14,
+  tailTipLag: 0.2,
+};
+
+export const SCHEMA = [
+  {
+    group: '软体手感',
+    keys: [
+      {k: 'kStruct', label: '结构刚度', min: 0.02, max: 1, step: 0.01},
+      {k: 'kShear', label: '抗剪切', min: 0.02, max: 1, step: 0.01},
+      {k: 'kBend', label: '弯曲刚度', min: 0, max: 0.6, step: 0.01},
+      {k: 'damping', label: '阻尼', min: 0.005, max: 0.2, step: 0.005},
+      {k: 'iterations', label: '迭代次数', min: 1, max: 8, step: 1},
+      {k: 'gravity', label: '重力', min: 0, max: 1500, step: 10},
+    ],
+  },
+  {
+    group: '摸头',
+    keys: [
+      {k: 'radius', label: '手指半径', min: 16, max: 150, step: 1},
+      {k: 'pressForce', label: '按压力度', min: 4, max: 140, step: 1},
+      {k: 'friction', label: '拖动摩擦', min: 0, max: 1, step: 0.01},
+      {k: 'maxPush', label: '最大形变', min: 8, max: 80, step: 1},
+    ],
+  },
+  {
+    group: '呼吸',
+    keys: [
+      {k: 'breathAmp', label: '呼吸幅度', min: 0, max: 0.05, step: 0.001},
+      {k: 'breathSpeed', label: '呼吸速度', min: 0.1, max: 2, step: 0.05},
+    ],
+  },
+  {
+    group: '部件跟随',
+    keys: [
+      {k: 'followHair', label: '刘海跟随', min: 0, max: 1, step: 0.01},
+      {k: 'followEars', label: '耳朵跟随', min: 0, max: 1, step: 0.01},
+      {k: 'earTipLag', label: '耳尖滞后', min: 0, max: 0.8, step: 0.01},
+      {k: 'followTail', label: '尾巴跟随', min: 0, max: 1, step: 0.01},
+      {k: 'tailTipLag', label: '尾尖滞后', min: 0, max: 0.8, step: 0.01},
+      {k: 'followAhoge', label: '呆毛跟随', min: 0, max: 1, step: 0.01},
+      {k: 'ahogeTipLag', label: '呆毛尖滞后', min: 0, max: 0.8, step: 0.01},
+    ],
+  },
+];
+
+/** 每个部件的网格密度（世界单位：格子边长，越小越细腻越慢） */
+export const MESH_CELL = {
+  body: 54,
+  hair: 58,
+  ears: 50,
+  tail: 62,
+  ahoge: 26,
+};

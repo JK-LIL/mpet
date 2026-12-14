@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mera · 动效 Lab</title>
+<link rel="stylesheet" href="css/lab.css">
+</head>
+<body>
+<div class="wrap">
+  <canvas id="stage" width="1280" height="900"></canvas>
+
+  <div id="loading">正在加载部件…</div>
+
+  <div id="hud">—</div>
+
+  <div id="panel">
+    <header>
+      <strong>Mera Lab</strong>
+      <button id="btnPanel" title="折叠">−</button>
+    </header>
+    <div id="panelBody"></div>
+    <footer>
+      <button id="btnMesh">网格</button>
+      <button id="btnAuto">自动摸头</button>
+      <button id="btnReset">重置</button>
+      <button id="btnSave">存参数</button>
+      <button id="btnLoad">读参数</button>
+    </footer>
+  </div>
+
+  <div id="toast"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
