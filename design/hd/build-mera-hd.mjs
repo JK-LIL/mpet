@@ -3,7 +3,7 @@
  * Master units are 1280 × 900. Native output is 1920 × 1350.
  */
 import {writeFileSync} from 'node:fs';
-const output = new URL('mera-hd.svg', import.meta.url);
+const output = new URL('mera-hd.svg',import.meta.url);
 const f = n => Math.round(n*10)/10;
 const pt = (x,y) => `${f(x)} ${f(y)}`;
 const url = id => `url(#${id})`;
@@ -205,30 +205,67 @@ muzzle+=S('M364 544 L364 559 C359 572 342 572 335 562 M364 559 C370 572 387 572 
 const nose='M346 531 C349 523 377 523 382 530 Q385 537 371 547 Q364 553 357 547 Q343 538 346 531Z';
 muzzle+=blur(T('translate(0 4)',P(nose,'#9a5972',.53)),2)+P(nose,'@truffle')+S(nose,'#94506c',1.35,.84)+P('M348 535 Q355 532 358 543 Q355 539 352 540Z M380 535 Q373 532 370 543 Q374 539 376 540Z','#8d425e',.87)+E(358,530,6,2.4,'#fff2e8',.89)+C(368,530,1.6,'#fff3ea',.8);
 face+=G(muzzle,'id="muzzleAndSmile"');
-// Two springy curls with a quiet, blended root. Keep four 24-strand guides
-// to consume the original stream up to the resting-pose illustration.
-L('curlLight','fffef8 fffffb f6eef9 ddd2eb/0',0,.35,0,1);
-const crest='M320 254 C328 229 314 204 284 214 C297 185 332 188 345 218 C344 162 395 113 442 149 C469 173 449 206 426 195 C420 192 417 186 419 181 C424 193 444 181 431 168 C410 149 373 185 387 238 C396 216 419 211 432 221 C416 220 405 235 402 259';
-const curlD=crest+' Q383 284 353 284 Q327 281 320 254Z';
-const curlFibres=fur([[347,233,337,147,407,125,445,153,5],[378,222,372,175,402,153,428,168,5],[336,242,336,206,308,190,285,214,5],[398,251,402,230,412,218,430,221,3]],24,.57);
+// The off-centre curl grows from the same part as the two swept bangs.
+// Keep the guide counts stable so the fringe and resting pose are unchanged.
+R('curlLight','fffefa fffdf6 f7f1fb e3d9f0 c4b2dc',.48,.27,.73);
+L('curlLip','fffefa/0 e9dff4/.45 a995c1/.64',0,.09,.14,1);
+const crest='M312 240 C327 217 302 183 278 194 C296 169 326 181 337 205 C346 159 380 129 421 141 C461 153 455 202 422 199 C411 198 405 188 409 180 C413 197 443 182 426 168 C405 151 371 184 379 229 C389 206 408 203 421 211 Q399 211 397 242';
+const curlD=crest+' Q373 257 350 262 Q330 246 312 240Z';
+const curlFibres=fur([[338,223,339,163,382,125,428,145,5],[368,223,359,174,401,142,425,165,5],[336,233,333,185,297,176,279,194,4],[383,241,385,219,400,205,420,211,3]],24,.57);
 const sheetSeed=seed;
-let crown=G(blur(E(361,251,68,23,'@ao',.36),7)+P(curlD,'@curlLight')+S(crest,'#9783af',1.6,.77)+P('M350 232 C348 157 402 129 436 153 C396 139 367 182 371 222 Q368 260 352 273Z','@snow',.82)+S('M349 198 C353 162 388 133 421 144 M292 207 Q318 190 335 218 M449 159 Q463 183 436 195','#fff',2.35,.88)+curlFibres,'id="springCurls"');
-// The light and shadow of each lock fade at its root. Its lower edge floats
-// above the eyebrows and leads into the existing strands along the temples.
-L('fringeLight','fffaf2/0 fffcf8/.72 fffef9/.97 fcf7f8 f0e6f4',0,0,0,1);
-L('fringeDepth','927ca8/0 927ca8/.08 927ca8/.56',0,.1,0,1);
-function forelock(d,edge,flow,opacity=1){
- const shade=blur(T('translate(1 6)',P(d,'@fringeDepth',.64*opacity)),4);
- return shade+P(d,'@fringeLight',opacity)+S(edge,'#9d86ad',1.06,.32*opacity)+fur(flow,16,.45*opacity,'#ae95b0',.84);
+const curlRim='M409 180 C413 197 443 182 426 168 C407 151 374 178 379 229 C365 185 391 149 418 158 C449 168 431 203 409 180Z';
+const curlGlow='M342 223 C335 167 400 114 437 154 C386 129 361 178 351 239Z M283 190 Q316 170 334 213 Q314 185 283 190Z';
+let crownPlume=P(curlD,'@curlLight')+P(curlRim,'@curlLip',.91)+S(crest,'#9281aa',1.33,.75)+P(curlGlow,'@snow',.92)+curlFibres;
+crownPlume+=P('M342 205 C350 159 391 130 424 146 C383 135 354 172 342 205 M409 180 C416 202 453 187 437 156 C456 185 420 208 409 180 M290 186 Q313 178 332 211 Q312 183 290 186','#fff',.96);
+crownPlume+=fur([[376,153,415,122,465,162,435,192,3],[372,173,394,137,447,146,436,181,4],[408,181,413,202,451,197,446,168,2],[346,229,343,159,404,127,430,154,5],[425,144,458,161,439,206,410,186,3],[409,183,424,199,445,169,417,162,2]],19,.58,'#9f85ac',.72);
+crownPlume+=P('M278 194 Q314 174 327 224 Q302 184 278 194 M421 211 Q400 207 391 234 Q399 210 421 211 M409 180 C418 204 450 185 441 163 C457 189 414 210 409 180','@curlLip',.73);
+crownPlume+=P('M331 225 Q313 183 283 192 Q318 177 331 225 M381 225 Q391 205 414 209 Q392 208 381 225','#fff',.93);
+let crown=G(crownPlume,'id="springCurls"');
+// The fringe parts softly under the curl. The larger sweep rolls over the
+// smaller one and both taper back into the cheek fur at different heights.
+R('wingL','fffef8 fffbf5 f8f2fa e4daf1 c5b5de b7a8ce',.55,.3,.77);
+R('wingR','fffdf6 fffdf7 f7eff8 e6ddf2 cbbde0 b7a8d0',.44,.31,.76);
+L('wingRim','fffefa/0 fffefa/.83 fffffb/.98 f9f5ff/.45',0,0,0,1);
+L('wingShade','9376a3/0 a094c4/.17 927aa7/.66',0,0,0,1);
+L('bangSilk','fffefa/0 fffdfa/.58 fffdf7 f5effa d9c9e7',.32,.22,.48,1);
+R('partShade','856799/.83 a48cbe/.47 c8aecf/0');
+const lEdge='M349 254 C319 201 279 197 236 224 C172 265 130 342 122 411 C116 475 84 523 37 483';
+const lTurn=' C71 559 155 516 176 411 C204 332 310 374 360 286 Q361 264 349 254';
+const rEdge='M337 263 C381 216 449 227 493 254 C540 288 580 345 596 422 C608 486 638 535 672 489';
+const rTurn=' C636 569 561 514 544 404 C514 330 370 376 337 263';
+const left=lEdge+lTurn+'Z',right=rEdge+rTurn+'Z';
+mask('westWing',left);mask('eastWing',right);
+const inner='M167 435 Q177 386 218 365 C270 339 314 347 347 305 C395 355 465 343 505 366 Q541 388 557 438';
+let wings=blur(T('translate(0 9)',P(left+right,'#785782',.26)),12)+blur(T('translate(0 4)',P(left+right,'#856f9c',.35)),4)+blur(S(inner,'#775891',17,.19),12);
+const flowL=[[344,251,306,182,221,206,171,300,5],[302,218,225,198,147,331,130,396,8],[320,235,220,205,164,356,137,417,10],[328,244,255,216,185,342,149,406,11],[330,253,260,242,228,326,178,371,13],[320,262,276,265,269,327,200,359,12],[333,277,290,311,272,330,213,359,9],[330,308,284,344,230,341,204,368,6],[181,356,149,418,150,480,101,504,6],[149,352,118,419,122,471,88,494,5],[171,426,151,501,89,551,38,484,4],[138,414,121,486,86,524,38,484,4],[144,455,111,528,62,513,38,485,4]];
+const flowR=[[344,258,398,208,473,239,531,296,4],[382,248,477,211,563,329,585,397,7],[369,250,467,206,528,318,575,416,9],[371,257,445,242,500,315,554,388,15],[361,262,434,258,482,341,532,374,10],[358,275,407,311,459,342,515,360,11],[373,305,424,344,461,341,523,374,6],[497,319,574,390,557,466,607,495,8],[554,349,599,411,588,464,627,493,8],[551,424,574,509,641,550,672,490,5],[580,427,603,500,637,531,672,490,4],[592,465,616,521,658,518,672,490,4]];
+const bevelL='M351 271 C306 338 252 318 202 351 C146 388 159 553 37 483 C99 584 180 448 227 391 Q357 360 351 271Z';
+const bevelR='M343 269 C387 327 476 321 520 359 C578 399 573 570 672 489 C620 588 546 463 495 393 Q384 344 343 269Z';
+let west=P(bevelL,'@wingShade',.86)+E(337,261,64,60,'@partShade',.4)+E(246,276,104,60,'@cloud',.67);
+let east=P(bevelR,'@wingShade',.8)+E(344,262,67,64,'@partShade',.52)+E(455,276,96,66,'@cloud',.64);
+west+=P('M320 237 C231 196 175 338 127 425 C159 388 240 203 320 237Z','@wingRim',.86)+P('M201 264 Q246 210 299 222 Q246 218 201 264 M277 260 C210 260 193 365 143 410 C218 334 225 269 277 260Z','@snow',.74);
+east+=P('M375 249 C446 211 518 323 573 408 C566 360 469 196 375 249Z','@wingRim',.84)+P('M406 232 Q507 220 566 344 Q489 215 406 232 M390 260 C497 250 512 353 557 405 C501 351 476 266 390 260Z','@snow',.82);
+west+=fur(flowL,24,.56,'#967ca4',.92);east+=fur(flowR,24,.57,'#957bad',.96);
+wings+=P(right,'@wingR')+clip('eastWing',east)+S(right,'#89729e',1.42,.63)+P(left,'@wingL')+clip('westWing',west)+S(left,'#89729e',1.42,.66);
+wings+=S(lEdge+rEdge,'#fff',.84,.63)+fur([flowL[0],flowL[9],flowR[0],flowR[8]],9,.52,'#9283a5',.64);
+function lock(d,edge,guide,strength=.92){
+ return blur(T('translate(1 4)',P(d,'@wingShade',.66*strength)),4)+P(d,'@bangSilk',strength)+S(edge,'#8f77a7',1.11,.51*strength)+fur(guide,16,.48*strength,'#a58aaa',.79);
 }
-crown+=fur([[385,143,424,122,478,176,439,197,3],[369,169,396,124,466,160,439,186,4],[424,193,434,198,450,191,448,179,2]],16,.49,'#a78bb0',.68);
-let bangs=forelock('M352 245 C281 245 235 304 208 345 C258 344 317 311 352 245Z', 'M208 345 Q253 342 284 319',[[325,261,286,267,258,333,208,345,6],[316,274,285,314,281,325,234,339,4]],.79);
-bangs+=forelock('M376 246 C439 254 475 303 512 352 C463 344 409 315 376 246Z','M512 352 Q473 343 440 317',[[397,258,449,274,452,320,512,352,8],[437,296,456,321,481,341,511,352,4]],.81);
-bangs+=forelock('M368 240 C356 286 318 350 255 354 Q272 347 282 328 Q268 332 255 331 C305 309 300 245 368 240Z','M339 304 Q304 352 255 354 Q272 347 282 328',[[344,253,301,265,317,325,258,354,7],[352,256,344,295,305,344,258,354,6],[325,260,302,277,299,312,257,330,3]],.96);
-bangs+=forelock('M355 240 C444 238 414 311 480 344 Q454 347 436 337 Q445 349 458 356 C405 354 364 318 355 240Z','M405 337 Q432 356 458 356 Q445 349 436 337 Q454 347 480 344',[[391,256,434,274,418,327,480,344,6],[373,257,397,302,391,337,457,356,6]],.89);
-bangs+=forelock('M333 241 C328 291 303 314 307 341 Q322 332 328 323 Q324 347 303 365 C364 353 391 311 389 247 Q371 232 333 241Z','M306 341 Q322 332 328 323 Q324 347 303 365 Q357 354 376 311',[[349,255,342,311,361,323,304,365,8],[381,258,381,310,349,350,304,365,5],[333,270,331,300,306,313,307,340,4]]);
-bangs+=forelock('M355 241 C406 242 384 311 421 331 Q399 334 384 318 Q394 347 378 367 C376 323 321 301 355 241Z','M379 367 Q394 347 384 318 Q399 334 421 331',[[374,259,397,275,378,308,421,331,6],[354,266,342,312,386,322,378,367,6]],.98);
-crown+=G(bangs,'id="softForelocks"');
+wings+=lock('M160 329 C113 407 121 486 64 463 C100 507 150 448 185 339Z','M119 430 Q104 479 64 463 Q99 501 138 427',[[145,356,116,449,118,492,64,463,4]],.87);
+wings+=lock('M531 303 C603 376 587 494 665 466 C620 516 589 417 529 346Z','M599 430 Q618 484 665 466 Q622 510 580 416',[[549,335,602,395,599,504,665,466,4]],.83);
+// The short locks alternate directions and leave a gentle opening above the nose.
+let fringe=lock('M305 244 C258 245 222 337 185 376 C256 346 267 297 312 276Z','M232 314 Q200 364 185 376 Q231 358 269 311',[[281,260,241,274,223,347,185,376,5],[270,298,234,330,210,360,185,376,4]],.89);
+fringe+=lock('M394 240 C475 252 492 347 539 377 Q470 359 428 305Z','M491 317 Q510 359 539 377 Q481 359 450 327',[[420,255,482,285,481,330,539,377,5],[449,304,477,338,505,365,539,377,5]],.89);
+fringe+=lock('M346 264 C392 247 409 334 460 370 C403 356 364 333 346 264Z','M398 298 Q419 341 460 370 Q405 356 379 329',[[367,267,400,274,405,328,460,370,6],[376,307,388,339,430,356,460,370,5]]);
+fringe+=lock('M329 240 C294 243 295 321 236 363 C313 351 343 297 348 262Z','M289 300 Q276 339 236 363 Q305 349 328 306',[[323,255,286,284,306,317,236,363,7],[319,284,315,318,276,354,236,363,5]]);
+fringe+=lock('M316 234 C360 248 348 313 284 361 C354 342 378 296 347 254Z','M335 302 Q317 338 284 361 Q353 342 356 293',[[332,243,367,275,320,339,284,361,6],[346,264,375,298,331,338,284,361,4]],.98);
+fringe+=fur([[335,241,361,272,362,306,323,333,3],[363,244,346,262,374,292,387,310,5]],10,.42,'#9381ac',.67);
+// Offset wisps soften the central part without closing the space above the eyes.
+fringe+=lock('M342 268 C376 268 370 329 419 352 C384 350 356 328 342 268Z','M363 310 Q381 351 419 352 Q394 340 380 310',[[353,280,377,309,366,336,418,352,3]],.96);
+fringe+=lock('M357 283 C381 301 371 340 390 362 C356 347 348 310 357 283Z','M357 318 Q364 352 390 362 Q380 349 376 324',[[360,302,370,326,371,345,390,362,3]],.93);
+fringe+=lock('M337 254 C375 291 344 339 312 368 C353 352 386 305 337 254Z','M353 307 Q343 341 312 368 Q357 349 364 307',[[345,263,379,309,344,342,312,368,4],[354,312,347,337,333,353,312,368,3]],.97);
+fringe+=P('M361 312 Q353 354 334 365 Q358 357 361 312Z M368 307 Q382 351 405 358 Q379 353 368 307Z','#ac94be',.55);
+crown+=G(wings,'id="sweptWings"')+G(fringe,'id="partedLocks"');
 seed=sheetSeed;
 // Reference plate. The smaller vignette reuses the character's editable masses.
 const text=(x,y,copy,size=12,color=deep,spacing=0,attr='')=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="'DejaVu Sans',sans-serif" font-size="${size}" letter-spacing="${spacing}" fill="${color}" ${attr}>${copy}</text>`;
@@ -258,10 +295,11 @@ sheet+=label(axis,758,'COAT PALETTE',11,2.15);
 const paints=['#fffdf6','#d4c7e7','#9c8abd','#7547ba','#f7b0b3'];
 paints.forEach((c,i)=>{let x=axis+(i-2)*43; sheet+=C(x,790,17,c,1,'stroke="#b7a3ca" stroke-width="1"')+S(`M${x-11} 785 q3 -7 10 -7`,'#fff',1.65,.75)});
 sheet+=serif(axis,834,'Pearl, lilac &amp; peach',17);
-const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1920" height="1350" viewBox="0 0 1280 900" stroke-linecap="round" stroke-linejoin="round">
+const draw=hair=>`<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1920" height="1350" viewBox="0 0 1280 900" stroke-linecap="round" stroke-linejoin="round">
 <title>Mera | Pearl-white blob form</title>
 <desc>Front-facing seated creature with fox ears, violet irises, a feathered chest ruff and a plumed tail. Iris, paw and resting pose studies.</desc>
 <defs>${defs}</defs>
-${layer('background',bg)}${layer('ground-shadow',ground)}${layer('tail',tail)}${layer('haunches',hips)}${layer('ears',ears)}${layer('body',body)}${layer('chest-ruff',bib)}${layer('limbs',feet)}${layer('face',face)}${layer('ahoge',crown)}${layer('layout',sheet)}</svg>\n`;
+${layer('background',bg)}${layer('ground-shadow',ground)}${layer('tail',tail)}${layer('haunches',hips)}${layer('ears',ears)}${layer('body',body)}${layer('chest-ruff',bib)}${layer('limbs',feet)}${layer('face',face)}${layer('ahoge',hair)}${layer('layout',sheet)}</svg>\n`;
+const svg=draw(crown);
 writeFileSync(output,svg);
-console.log('Mera SVG:', Buffer.byteLength(svg), 'bytes');
+console.log('Mera SVG:', Buffer.byteLength(svg),'bytes');
