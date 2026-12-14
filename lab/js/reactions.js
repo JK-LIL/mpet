@@ -16,7 +16,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Reactions {
   constructor() {
     this.energy = 0; // 0~1：摸头强度
-    this.phase = 0; // 摆动相位
+    this.phase = 0; // 摆动相位（被摸时用）
+    this.slow = 0; // 平时呼吸般的慢相位
+    this.idleAmp = 2.6; // 平时的活气幅度
   }
 
   /**
@@ -33,8 +35,36 @@ export class Reactions {
     if (moving) this.energy = Math.max(this.energy, 0.18);
 
     this.phase += dt * (6 + this.energy * 5);
+    this.slow += dt * 0.9;
 
+    // 平时也有一点点活气：尾巴慢慢摆、呆毛轻轻晃。
+    // 只驱动尾巴/耳朵/呆毛这些小网格，身体和刘海保持静止绘制，几乎不花性能。
+    const idle = this.idleAmp;
     const e = this.energy;
+
+    for (const it of items) {
+      if (!it.dynamic || !it.follow) continue;
+      const mesh = it.mesh;
+      if (!mesh) continue;
+      const isTail = it.id === 'tail';
+      const isEar = it.id === 'ears';
+      const isAhoge = it.id === 'ahoge';
+      if (!isTail && !isEar && !isAhoge) continue;
+
+      for (const p of mesh.parts) {
+        const t = p.rootT ?? 0;
+        if (isTail) {
+          p.x += Math.sin(this.slow + t * 2.1) * idle * 0.9 * t;
+          p.y += Math.cos(this.slow * 0.7 + t * 2.1) * idle * 0.35 * t;
+        } else if (isAhoge) {
+          p.x += Math.sin(this.slow * 1.6 + 0.4) * idle * 1.1 * t;
+          p.y += Math.cos(this.slow * 1.9) * idle * 0.4 * t;
+        } else if (isEar) {
+          p.y += Math.sin(this.slow * 1.2 + t * 1.4) * idle * 0.35 * t;
+        }
+      }
+    }
+
     if (e < 0.01) return;
 
     for (const it of items) {
@@ -68,5 +98,6 @@ export class Reactions {
   reset() {
     this.energy = 0;
     this.phase = 0;
+    this.slow = 0;
   }
 }

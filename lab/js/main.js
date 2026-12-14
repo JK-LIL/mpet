@@ -10,6 +10,7 @@ import {Reactions} from './reactions.js';
 
 const W = 1280;
 const H = 900;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const P = {...DEFAULTS};
 
@@ -228,6 +229,15 @@ function render() {
 
   if (!scene) return;
 
+  // 被摸的时候整只往手的方向轻轻靠过去（最多几像素，但很勾人）
+  const b = scene.body.part.bounds;
+  const cxw = b.x + b.w * 0.5;
+  const lean = clamp(((pointer.x - cxw) / b.w) * 9, -6, 6) * pointer.press;
+  const sag = pointer.press * 2.2;
+
+  ctx.save();
+  ctx.translate(lean, sag);
+
   for (const it of scene.items) {
     if (DEBUG.only && it.id !== DEBUG.only) continue;
     if (!it.dynamic) {
@@ -249,6 +259,8 @@ function render() {
   }
 
   if (state.showMesh) drawMeshOverlay();
+
+  ctx.restore();
 
   if (pointer.active || pointer.press > 0.02) drawPointer();
   renderMs = performance.now() - t0;
@@ -494,11 +506,12 @@ function runProbe(mode, steps) {
   const dt = 1 / 60;
   const cx = 380;
   const cy = 300;
-  pointer.active = true;
-  pointer.dragging = true;
+  const wantsPointer = mode === 'press' || mode === 'drag' || mode === 'release';
+  pointer.active = wantsPointer;
+  pointer.dragging = wantsPointer;
   pointer.x = pointer.px = cx;
   pointer.y = pointer.py = cy;
-  pointer.targetPress = 1;
+  pointer.targetPress = wantsPointer ? 1 : 0;
 
   if (mode === 'press') {
     for (let i = 0; i < steps; i++) simulate(dt);
