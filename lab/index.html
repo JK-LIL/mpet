@@ -21,6 +21,14 @@
     </header>
     <div id="panelBody"></div>
     <footer>
+      <label class="sel" title="网格精度：越低越省电，越高越细腻">
+        <span>精度</span>
+        <select id="quality">
+          <option value="1.8">省电</option>
+          <option value="1" selected>标准</option>
+          <option value="0.7">细腻</option>
+        </select>
+      </label>
       <button id="btnMesh">网格</button>
       <button id="btnAuto">自动摸头</button>
       <button id="btnReset">重置</button>

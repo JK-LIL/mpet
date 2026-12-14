@@ -51,7 +51,7 @@ export function sampleDisp(mesh, x, y) {
  * @param {Array} parts loader 返回的部件
  * @param {object} P 参数
  */
-export function buildScene(parts, P) {
+export function buildScene(parts, P, quality = 1) {
   const byId = new Map(parts.map((p) => [p.id, p]));
 
   // 先建好每个动件的网格，最后**按 parts 数组顺序**（= 原设计的 z 序）输出 items。
@@ -63,7 +63,7 @@ export function buildScene(parts, P) {
   const bodyItem = {
     id: 'body',
     part: bodyPart,
-    mesh: new SoftMesh({bounds: bodyPart.bounds, cell: MESH_CELL.body, pad: 10}),
+    mesh: new SoftMesh({bounds: bodyPart.bounds, cell: MESH_CELL.body * quality, pad: 10}),
     dynamic: true,
     follow: null,
   };
@@ -85,7 +85,7 @@ export function buildScene(parts, P) {
   for (const f of followers) {
     const part = byId.get(f.id);
     if (!part) continue;
-    const mesh = new SoftMesh({bounds: part.bounds, cell: MESH_CELL[f.id] || 32, pad: 8});
+    const mesh = new SoftMesh({bounds: part.bounds, cell: (MESH_CELL[f.id] || 32) * quality, pad: 8});
     mesh.touchScale = f.touch ?? 1;
 
     // 找出「离根部最远」的点：根跟得紧、尖滞后多，甩动就是从这来的

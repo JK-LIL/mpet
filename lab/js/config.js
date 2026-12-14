@@ -21,7 +21,7 @@ export const DEFAULTS = {
   // ---- 摸头交互 ----
   pressForce: 60,
   friction: 0.42,
-  radius: 72,
+  radius: 46, // 单位是**屏幕像素**，换算成世界坐标时会按画布缩放
   maxPush: 44,
 
   // ---- 呼吸 ----
@@ -53,7 +53,7 @@ export const SCHEMA = [
   {
     group: '摸头',
     keys: [
-      {k: 'radius', label: '手指半径', min: 16, max: 150, step: 1},
+      {k: 'radius', label: '手指半径(px)', min: 12, max: 140, step: 1},
       {k: 'pressForce', label: '按压力度', min: 4, max: 140, step: 1},
       {k: 'friction', label: '拖动摩擦', min: 0, max: 1, step: 0.01},
       {k: 'maxPush', label: '最大形变', min: 8, max: 80, step: 1},

@@ -54,6 +54,8 @@ canvas.width = W;
 canvas.height = H;
 
 let scene = null;
+let allParts = null;
+let quality = 1; // 网格密度倍率：越小越精细也越慢
 const reactions = new Reactions();
 
 /* ------------------------------------------------------------------ */
@@ -172,6 +174,21 @@ function frame(now) {
 }
 
 /** 推进一帧物理（帧步长 dt 秒）。探针会重复调用它做确定性截图。 */
+/** 屏幕 1 像素 = 多少世界单位。手指半径按屏幕像素定义，这样手机和桌面上大小一致。 */
+function worldPerCss() {
+  const r = canvas.getBoundingClientRect();
+  return r.width > 0 ? W / r.width : 1;
+}
+
+/**
+ * 手指在世界坐标里的半径。
+ * 按屏幕像素定义更符合"手指是固定大小"这件事；但桌面端画布很大时会显得像针尖，
+ * 所以给一个下限，保证任何屏尺寸下都能摸出一块明显的凹。
+ */
+function fingerRadius() {
+  return Math.max(68, P.radius * worldPerCss()) * (0.75 + 0.25 * pointer.press);
+}
+
 function simulate(dt) {
   const sub = Math.max(1, Math.round(P.substeps));
   const h = dt / sub;
@@ -196,7 +213,7 @@ function simulate(dt) {
     const livePointer = {
       x: pointer.x,
       y: pointer.y,
-      radius: P.radius * (0.75 + 0.25 * pointer.press),
+      radius: fingerRadius(),
       press: pointer.press,
       dragging: pointer.dragging,
       vx: pointer.vx,
@@ -296,7 +313,7 @@ function drawMeshOverlay() {
 }
 
 function drawPointer() {
-  const r = P.radius * (0.75 + 0.25 * pointer.press);
+  const r = fingerRadius();
   ctx.save();
   ctx.beginPath();
   ctx.arc(pointer.x, pointer.y, r, 0, Math.PI * 2);
@@ -413,6 +430,16 @@ function wireButtons() {
     reactions.reset();
   });
 
+  const q = document.getElementById('quality');
+  if (q) {
+    q.addEventListener('change', () => {
+      quality = parseFloat(q.value);
+      scene = buildScene(allParts, P, quality);
+      reactions.reset();
+      toast(`网格精度：${q.selectedOptions[0].textContent}`);
+    });
+  }
+
   const panelEl = document.getElementById('panel');
   document.getElementById('btnPanel').addEventListener('click', () => {
     panelEl.classList.toggle('closed');
@@ -474,7 +501,8 @@ async function boot() {
   if (saved) Object.assign(P, JSON.parse(saved));
 
   const parts = await loadParts('assets/parts');
-  scene = buildScene(parts, P);
+  allParts = parts;
+  scene = buildScene(parts, P, quality);
 
   buildPanel();
   wireButtons();

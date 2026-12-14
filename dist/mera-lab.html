@@ -160,6 +160,24 @@ html, body {
   border-top: 1px solid var(--line);
 }
 
+.sel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  padding: 0 2px;
+}
+.sel select {
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink);
+}
+
 button {
   font: inherit;
   font-size: 11.5px;
@@ -235,6 +253,14 @@ button.on {
     </header>
     <div id="panelBody"></div>
     <footer>
+      <label class="sel" title="网格精度：越低越省电，越高越细腻">
+        <span>精度</span>
+        <select id="quality">
+          <option value="1.8">省电</option>
+          <option value="1" selected>标准</option>
+          <option value="0.7">细腻</option>
+        </select>
+      </label>
       <button id="btnMesh">网格</button>
       <button id="btnAuto">自动摸头</button>
       <button id="btnReset">重置</button>
@@ -338,7 +364,7 @@ const DEFAULTS = {
   // ---- 摸头交互 ----
   pressForce: 60,
   friction: 0.42,
-  radius: 72,
+  radius: 46, // 单位是**屏幕像素**，换算成世界坐标时会按画布缩放
   maxPush: 44,
 
   // ---- 呼吸 ----
@@ -370,7 +396,7 @@ const SCHEMA = [
   {
     group: '摸头',
     keys: [
-      {k: 'radius', label: '手指半径', min: 16, max: 150, step: 1},
+      {k: 'radius', label: '手指半径(px)', min: 12, max: 140, step: 1},
       {k: 'pressForce', label: '按压力度', min: 4, max: 140, step: 1},
       {k: 'friction', label: '拖动摩擦', min: 0, max: 1, step: 0.01},
       {k: 'maxPush', label: '最大形变', min: 8, max: 80, step: 1},
@@ -907,7 +933,7 @@ function sampleDisp(mesh, x, y) {
  * @param {Array} parts loader 返回的部件
  * @param {object} P 参数
  */
-function buildScene(parts, P) {
+function buildScene(parts, P, quality = 1) {
   const byId = new Map(parts.map((p) => [p.id, p]));
 
   // 先建好每个动件的网格，最后**按 parts 数组顺序**（= 原设计的 z 序）输出 items。
@@ -919,7 +945,7 @@ function buildScene(parts, P) {
   const bodyItem = {
     id: 'body',
     part: bodyPart,
-    mesh: new SoftMesh({bounds: bodyPart.bounds, cell: MESH_CELL.body, pad: 10}),
+    mesh: new SoftMesh({bounds: bodyPart.bounds, cell: MESH_CELL.body * quality, pad: 10}),
     dynamic: true,
     follow: null,
   };
@@ -941,7 +967,7 @@ function buildScene(parts, P) {
   for (const f of followers) {
     const part = byId.get(f.id);
     if (!part) continue;
-    const mesh = new SoftMesh({bounds: part.bounds, cell: MESH_CELL[f.id] || 32, pad: 8});
+    const mesh = new SoftMesh({bounds: part.bounds, cell: (MESH_CELL[f.id] || 32) * quality, pad: 8});
     mesh.touchScale = f.touch ?? 1;
 
     // 找出「离根部最远」的点：根跟得紧、尖滞后多，甩动就是从这来的
@@ -1153,6 +1179,8 @@ canvas.width = W;
 canvas.height = H;
 
 let scene = null;
+let allParts = null;
+let quality = 1; // 网格密度倍率：越小越精细也越慢
 const reactions = new Reactions();
 
 /* ------------------------------------------------------------------ */
@@ -1271,6 +1299,21 @@ function frame(now) {
 }
 
 /** 推进一帧物理（帧步长 dt 秒）。探针会重复调用它做确定性截图。 */
+/** 屏幕 1 像素 = 多少世界单位。手指半径按屏幕像素定义，这样手机和桌面上大小一致。 */
+function worldPerCss() {
+  const r = canvas.getBoundingClientRect();
+  return r.width > 0 ? W / r.width : 1;
+}
+
+/**
+ * 手指在世界坐标里的半径。
+ * 按屏幕像素定义更符合"手指是固定大小"这件事；但桌面端画布很大时会显得像针尖，
+ * 所以给一个下限，保证任何屏尺寸下都能摸出一块明显的凹。
+ */
+function fingerRadius() {
+  return Math.max(68, P.radius * worldPerCss()) * (0.75 + 0.25 * pointer.press);
+}
+
 function simulate(dt) {
   const sub = Math.max(1, Math.round(P.substeps));
   const h = dt / sub;
@@ -1295,7 +1338,7 @@ function simulate(dt) {
     const livePointer = {
       x: pointer.x,
       y: pointer.y,
-      radius: P.radius * (0.75 + 0.25 * pointer.press),
+      radius: fingerRadius(),
       press: pointer.press,
       dragging: pointer.dragging,
       vx: pointer.vx,
@@ -1395,7 +1438,7 @@ function drawMeshOverlay() {
 }
 
 function drawPointer() {
-  const r = P.radius * (0.75 + 0.25 * pointer.press);
+  const r = fingerRadius();
   ctx.save();
   ctx.beginPath();
   ctx.arc(pointer.x, pointer.y, r, 0, Math.PI * 2);
@@ -1512,6 +1555,16 @@ function wireButtons() {
     reactions.reset();
   });
 
+  const q = document.getElementById('quality');
+  if (q) {
+    q.addEventListener('change', () => {
+      quality = parseFloat(q.value);
+      scene = buildScene(allParts, P, quality);
+      reactions.reset();
+      toast(`网格精度：${q.selectedOptions[0].textContent}`);
+    });
+  }
+
   const panelEl = document.getElementById('panel');
   document.getElementById('btnPanel').addEventListener('click', () => {
     panelEl.classList.toggle('closed');
@@ -1573,7 +1626,8 @@ async function boot() {
   if (saved) Object.assign(P, JSON.parse(saved));
 
   const parts = await loadParts('assets/parts');
-  scene = buildScene(parts, P);
+  allParts = parts;
+  scene = buildScene(parts, P, quality);
 
   buildPanel();
   wireButtons();
