@@ -28,9 +28,8 @@ html, body {
 }
 
 #stage {
-  width: min(100vw, 142.2vh);
-  height: auto;
-  aspect-ratio: 1280 / 900;
+  width: 100vw;
+  height: 100vh;
   touch-action: none;
   cursor: grab;
   filter: drop-shadow(0 18px 40px rgba(90, 60, 140, 0.14));
@@ -223,8 +222,20 @@ button.on {
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* 窄屏：面板改成底部抽屉，默认只露一条按钮栏，不挡角色 */
 @media (max-width: 720px) {
-  #panel { width: 200px; }
-  #panelBody { display: none; }
+  #panel {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    max-height: 56vh;
+  }
   #panel.closed { transform: none; }
+  #panelBody { display: none; }
+  #panel.sheet #panelBody { display: block; }
+  #panel header { padding: 6px 10px; }
+  #panel footer { justify-content: center; }
+  #hint { bottom: 84px; }
 }

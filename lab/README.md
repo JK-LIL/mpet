@@ -43,6 +43,7 @@ lab/
   assets/parts/         导出产物（6 个部件 SVG + parts.json）
   dev-zoom.html         局部放大镜（看细节用）
   dev-stack.html        纯 <img> 叠图（回归检查：导出是否还拼得回去）
+  dev-mobile.html       手机视口预览（390×844 两个 iframe）
 dist/mera-lab.html      单文件版（CSS + 部件 + 代码全部内联，file:// 可直接打开）
 tools/export-parts.mjs  设计稿切部件
 tools/bundle-lab.mjs    打包单文件版
@@ -138,6 +139,8 @@ tools/bundle-lab.mjs    打包单文件版
 
 ## 已知限制 / 下一步
 
+- 摄像机是"把角色包围盒塞进屏幕"，所以横屏、竖屏、手机、桌面都能占满；竖屏手机上角色仍偏小
+  （角色本身接近 1:1，而竖屏很高，按宽度适配就只剩中间一条）。真要为竖屏优化，得单独做一套竖构图。
 - 渲染是 Canvas 2D 逐三角形 `clip + drawImage`，部件多或网格细会掉帧；上 WebGL 可以再快一个数量级。
 - 表情（眨眼、眯眼）目前做不了：眼睛画在 `body` 的位图里，要单独拆出来才能换表情。
 - 头身分离、歪头（脖子伸缩）还没做——需要先把头从 `body` 部件里单独切出来。

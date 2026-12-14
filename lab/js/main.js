@@ -53,6 +53,55 @@ const ctx = canvas.getContext('2d', {alpha: true});
 canvas.width = W;
 canvas.height = H;
 
+/**
+ * 摄像机：世界坐标 1280×900，屏幕可以是任意比例。
+ * 把角色包围盒按"contain"塞进画布，这样竖屏手机上角色也能占满屏幕，
+ * 而不是缩成中间一条小横带。
+ */
+const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H};
+
+function fitCamera() {
+  if (!scene) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = canvas.clientWidth || W;
+  const cssH = canvas.clientHeight || H;
+  cam.dpr = dpr;
+  cam.cw = Math.round(cssW * dpr);
+  cam.ch = Math.round(cssH * dpr);
+  if (canvas.width !== cam.cw || canvas.height !== cam.ch) {
+    canvas.width = cam.cw;
+    canvas.height = cam.ch;
+  }
+
+  // 角色包围盒（各部件 bounds 的并集）
+  let x0 = 1e9;
+  let y0 = 1e9;
+  let x1 = -1e9;
+  let y1 = -1e9;
+  for (const it of scene.items) {
+    const b = it.part.bounds;
+    x0 = Math.min(x0, b.x);
+    y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w);
+    y1 = Math.max(y1, b.y + b.h);
+  }
+  const bw = x1 - x0;
+  const bh = y1 - y0;
+  // 宽屏时右侧有面板，把可用宽度让出来，免得角色被压在面板下面
+  const panel = document.getElementById('panel');
+  const wide = window.innerWidth > 720;
+  const panelW = wide && panel && !panel.classList.contains('closed')
+    ? (panel.offsetWidth + 12) * dpr
+    : 0;
+
+  const availW = cam.cw - panelW;
+  const pad = 0.94;
+  const s = Math.min(availW / bw, cam.ch / bh) * pad;
+  cam.s = s;
+  cam.tx = (availW - bw * s) / 2 - x0 * s;
+  cam.ty = (cam.ch - bh * s) / 2 - y0 * s;
+}
+
 let scene = null;
 let allParts = null;
 let quality = 1; // 网格密度倍率：越小越精细也越慢
@@ -98,10 +147,9 @@ function driveFollowers(item, bodyItem) {
 
 function toWorld(e) {
   const r = canvas.getBoundingClientRect();
-  return {
-    x: ((e.clientX - r.left) / r.width) * W,
-    y: ((e.clientY - r.top) / r.height) * H,
-  };
+  const px = (e.clientX - r.left) * cam.dpr;
+  const py = (e.clientY - r.top) * cam.dpr;
+  return {x: (px - cam.tx) / cam.s, y: (py - cam.ty) / cam.s};
 }
 
 function onDown(e) {
@@ -243,9 +291,12 @@ let benchResult = '';
 
 function render() {
   const t0 = performance.now();
-  ctx.clearRect(0, 0, W, H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cam.cw, cam.ch);
 
   if (!scene) return;
+
+  ctx.setTransform(cam.s, 0, 0, cam.s, cam.tx, cam.ty);
 
   // 被摸的时候整只往手的方向轻轻靠过去（最多几像素，但很勾人）
   const b = scene.body.part.bounds;
@@ -281,6 +332,7 @@ function render() {
   ctx.restore();
 
   if (pointer.active || pointer.press > 0.02) drawPointer();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   renderMs = performance.now() - t0;
 }
 
@@ -430,11 +482,16 @@ function wireButtons() {
     reactions.reset();
   });
 
+  window.addEventListener('resize', () => {
+    fitCamera();
+  });
+
   const q = document.getElementById('quality');
   if (q) {
     q.addEventListener('change', () => {
       quality = parseFloat(q.value);
       scene = buildScene(allParts, P, quality);
+      fitCamera();
       reactions.reset();
       toast(`网格精度：${q.selectedOptions[0].textContent}`);
     });
@@ -442,7 +499,12 @@ function wireButtons() {
 
   const panelEl = document.getElementById('panel');
   document.getElementById('btnPanel').addEventListener('click', () => {
-    panelEl.classList.toggle('closed');
+    if (window.innerWidth <= 720) {
+      panelEl.classList.toggle('sheet');
+    } else {
+      panelEl.classList.toggle('closed');
+      fitCamera();
+    }
   });
 
   document.getElementById('btnSave').addEventListener('click', () => {
@@ -503,6 +565,7 @@ async function boot() {
   const parts = await loadParts('assets/parts');
   allParts = parts;
   scene = buildScene(parts, P, quality);
+  fitCamera();
 
   buildPanel();
   wireButtons();
