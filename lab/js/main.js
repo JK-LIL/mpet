@@ -3,6 +3,7 @@
  */
 
 import {DEFAULTS, SCHEMA} from './config.js';
+import {clamp} from './util.js';
 import {loadParts} from './loader.js';
 import {buildScene, sampleDisp} from './scene.js';
 import {drawWarpedPart, drawStatic} from './warp.js';
@@ -10,7 +11,6 @@ import {Reactions} from './reactions.js';
 
 const W = 1280;
 const H = 900;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const P = {...DEFAULTS};
 
@@ -112,6 +112,7 @@ function onDown(e) {
   pointer.targetPress = 1;
   state.autoPet = false;
   syncToggles();
+  document.getElementById('hint')?.classList.add('gone');
 }
 
 function onMove(e) {
@@ -506,7 +507,7 @@ function runProbe(mode, steps) {
   const dt = 1 / 60;
   const cx = 380;
   const cy = 300;
-  const wantsPointer = mode === 'press' || mode === 'drag' || mode === 'release';
+  const wantsPointer = mode === 'press' || mode === 'drag' || mode === 'release' || mode === 'verify';
   pointer.active = wantsPointer;
   pointer.dragging = wantsPointer;
   pointer.x = pointer.px = cx;
@@ -532,8 +533,24 @@ function runProbe(mode, steps) {
     for (let i = 0; i < 14; i++) simulate(dt);
   } else if (mode === 'idle') {
     for (let i = 0; i < steps; i++) simulate(dt);
+  } else if (mode === 'sweep') {
+    // 真正的"摸头"：轻按 + 快速来回抚过，而不是按住不动
+    pointer.targetPress = 0.62;
+    for (let i = 0; i < 40; i++) simulate(dt);
+    for (let i = 0; i < steps; i++) {
+      const t = i / 24;
+      pointer.px = pointer.x;
+      pointer.py = pointer.y;
+      pointer.x = 380 + Math.sin(t * Math.PI) * 150;
+      pointer.y = 300 + Math.sin(t * Math.PI * 2) * 16;
+      simulate(dt);
+    }
   } else if (mode === 'verify') {
     // 按 → 松 → 观察回弹：最后残余形变应该接近 0，否则说明物理在"跑偏"
+    // 先把平时的轻微摆动关掉，否则测到的是活气而不是回弹
+    const savedIdle = reactions.idleAmp;
+    reactions.idleAmp = 0;
+    void savedIdle;
     const probeMax = () => {
       let m = 0;
       for (const it of scene.items) {
@@ -557,6 +574,7 @@ function runProbe(mode, steps) {
       after = probeMax();
       if ([2, 4, 6, 9, 12, 18, 30, 60, 120].includes(i)) samples.push(after.toFixed(1));
     }
+    reactions.idleAmp = savedIdle;
     benchResult =
       `VERIFY 按压 ${pressed.toFixed(1)}px · 松手 4s 残余 ${after.toFixed(2)}px` +
       ` · 回弹轨迹(每帧) ${samples.join(' → ')}`;

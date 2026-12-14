@@ -1,3 +1,5 @@
+import {clamp} from './util.js';
+
 /**
  * reactions.js —— 被摸之后的"性格反应"
  *
@@ -10,8 +12,6 @@
  * 实现很省：直接往质点坐标上加位移（Verlet 里等价于给速度），
  * 剩下的交给约束求解自己化解。
  */
-
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export class Reactions {
   constructor() {

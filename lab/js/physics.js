@@ -1,3 +1,5 @@
+import {clamp} from './util.js';
+
 /**
  * physics.js —— 软体物理内核
  *
@@ -12,8 +14,6 @@
  *
  * 所有坐标都是 1280×900 设计稿世界坐标。
  */
-
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export class Particle {
   constructor(x, y) {
