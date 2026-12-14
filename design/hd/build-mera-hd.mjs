@@ -260,13 +260,32 @@ fringe+=lock('M346 264 C392 247 409 334 460 370 C403 356 364 333 346 264Z','M398
 fringe+=lock('M329 240 C294 243 295 321 236 363 C313 351 343 297 348 262Z','M289 300 Q276 339 236 363 Q305 349 328 306',[[323,255,286,284,306,317,236,363,7],[319,284,315,318,276,354,236,363,5]]);
 fringe+=lock('M316 234 C360 248 348 313 284 361 C354 342 378 296 347 254Z','M335 302 Q317 338 284 361 Q353 342 356 293',[[332,243,367,275,320,339,284,361,6],[346,264,375,298,331,338,284,361,4]],.98);
 fringe+=fur([[335,241,361,272,362,306,323,333,3],[363,244,346,262,374,292,387,310,5]],10,.42,'#9381ac',.67);
-// Offset wisps soften the central part without closing the space above the eyes.
-fringe+=lock('M342 268 C376 268 370 329 419 352 C384 350 356 328 342 268Z','M363 310 Q381 351 419 352 Q394 340 380 310',[[353,280,377,309,366,336,418,352,3]],.96);
-fringe+=lock('M357 283 C381 301 371 340 390 362 C356 347 348 310 357 283Z','M357 318 Q364 352 390 362 Q380 349 376 324',[[360,302,370,326,371,345,390,362,3]],.93);
-fringe+=lock('M337 254 C375 291 344 339 312 368 C353 352 386 305 337 254Z','M353 307 Q343 341 312 368 Q357 349 364 307',[[345,263,379,309,344,342,312,368,4],[354,312,347,337,333,353,312,368,3]],.97);
-fringe+=P('M361 312 Q353 354 334 365 Q358 357 361 312Z M368 307 Q382 351 405 358 Q379 353 368 307Z','#ac94be',.55);
+// Airy fringe: curved translucent locks separated by exposed forehead.
+L('silkVeil','fffaf9/0 fffef8/.83 fffdf8/.96 fdfaff/.94 e4d6ef/.68',0,.07,0,1);
+L('silkRim','8e71a4/0 a48ab6/.29 866aa0/.63',0,.2,0,1);
+function wisp(start,a,b,tip,c,d,weight=1){
+ const q=v=>v.join(' ');
+ const path=`M${q(start)} C${q(a)} ${q(b)} ${q(tip)} C${q(c)} ${q(d)} ${q(start)}Z`;
+ const guide=[...start,...a,...b,...tip,2.2];
+ return blur(T('translate(1 5)',P(path,'@silkRim',.59*weight)),4)+P(path,'@silkVeil',.92*weight)+S(path,'@silkRim',1.05,.83*weight)+fur([guide],11,.46*weight,'#ac8eb7',.62);
+}
+let veil=wisp([344,270],[312,303],[324,349],[282,371],[324,361],[328,311],.79);
+veil+=wisp([355,269],[393,272],[392,345],[438,366],[397,363],[375,309],.87);
+veil+=wisp([348,267],[325,312],[337,367],[309,389],[349,374],[353,306],.97);
+veil+=wisp([358,269],[388,308],[381,367],[411,380],[376,375],[373,311],.94);
+veil+=wisp([354,270],[365,309],[339,356],[344,377],[361,362],[374,309],.96);
+veil+=wisp([358,279],[366,316],[357,359],[375,390],[366,357],[387,303],.79);
+veil+=P('M328 307 C311 344 318 360 296 377 C320 359 315 345 328 307 M357 323 Q355 358 331 383 Q357 362 357 323 M380 308 Q392 369 401 385 Q388 368 380 308','#b7a0c4',.61);
+fringe+=G(veil,'id="airyFringe"');
 crown+=G(wings,'id="sweptWings"')+G(fringe,'id="partedLocks"');
 seed=sheetSeed;
+// Anchor adjustments at the ear roots, chest centre, and ground plane.
+// The smaller vignette reuses the ear and chest groups as well as the hair.
+const around=(x,y,sx,sy,art)=>T(`translate(${x} ${y}) scale(${sx} ${sy}) translate(${-x} ${-y})`,art);
+ears=around(364,330,.983,.933,ears);
+tail=around(890,783,.943,.953,tail);
+bib=around(364,592,.941,.932,bib);
+feet=around(364,789,1.042,1.048,feet);
 // Reference plate. The smaller vignette reuses the character's editable masses.
 const text=(x,y,copy,size=12,color=deep,spacing=0,attr='')=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="'DejaVu Sans',sans-serif" font-size="${size}" letter-spacing="${spacing}" fill="${color}" ${attr}>${copy}</text>`;
 const label=(x,y,v,n=11,space=2)=>text(x,y,v,n,'#725a8b',space,'font-weight="bold"');

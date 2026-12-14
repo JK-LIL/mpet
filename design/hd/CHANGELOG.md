@@ -9,7 +9,8 @@
 | r2 | 2026-12-14 | ❌ 否决（仅存档） | 短绒实验：加入细颗粒、分叉短毛、断续绒边。结果噪点多、砂纸感重，比 r1 差；并且错误地覆盖了 r1。保留在 `revisions/r2/` 作记录，不应作为当前稿使用。 |
 | r3 | 2026-12-14 | ☑️ 已完成使命 | 呆毛重做：向内回卷的主卷 + 两侧小翘毛；新增由发根渐隐到额毛尖的错落刘海，保留完整眉眼。与 r1 逐层对照，仅 `ahoge` 图层改变（其余 10 层字节级一致），蜷睡小图引用同一发型。SVG 331,076 bytes，sha256 `2a8e0b4b…`。 |
 | r4 | 2026-12-14 | ✅ 曾经采用 | **大刘海改版**：中分两片大发片、发缝有深度、发流顺向、两侧发尾垂落后外翘、中间三缕错落小束 + 两根细丝，发顶左右一高一低。呆毛保留螺旋主卷。只动 `ahoge` 层（27,099 → 77,883 bytes），其余 10 层与 r3 字节级一致。 |
-| r5 | 2026-12-14 | ✅ 当前采用 | **呆毛适配刘海**：发根移到偏分处顺发流长出，保留向内回卷，卷尖收细并补淡紫投影，两侧小翘毛高低错开、呼应发尾。只动 `ahoge` 层（77,883 → 77,980 bytes），其余 10 层与 r4 字节级一致。SVG 384,096 bytes，sha256 `a3ec49b4…`。 |
+| r5 | 2026-12-14 | ☑️ 已归档 | **呆毛适配刘海**：发根移到偏分处顺发流长出，保留向内回卷，卷尖收细并补淡紫投影，两侧小翘毛高低错开、呼应发尾。只动 `ahoge` 层（77,883 → 77,980 bytes），其余 10 层与 r4 字节级一致。SVG 384,096 bytes，sha256 `a3ec49b4…`。 |
+| r6 | 2026-12-14 | ✅ 当前采用 | **空气刘海 + 整体比例**：中分六绺长短错落的薄发束微弯、露出额头通透感；耳朵略降（0.983×0.933）让呆毛更突出；胸毛与尾巴略收、前爪稍大让坐姿更稳。改动 `ahoge`、`ears`、`chest-ruff`、`limbs`、`tail` 五层，`face`/`body`/`haunches` 等其余层字节级不变。各层缩放以 `translate(c) scale(s) translate(-c)` 包裹实现，可逆、便于日后拆成骨架。SVG 387,197 bytes，sha256 `e856422c…`。 |
 
 ## r1 恢复记录（2026-12-14）
 
@@ -24,12 +25,12 @@ r2 覆盖了 r1，且当时没有备份。恢复方式：
 
 ## 当前文件
 
-- `design/hd/mera-hd.svg` —— 当前采用（= `revisions/r5/mera-hd.svg`，sha256 `a3ec49b4…`）
-- `design/hd/mera-hd.png` —— 当前预览（= `revisions/r5/mera-hd.png`，sha256 `36e77ee2…`）
-- `design/hd/head-closeup.png` —— 当前头部 3× 特写（= `revisions/r5/head-closeup.png`，2160×1680）
-- `design/hd/build-mera-hd.mjs` —— 当前生成脚本（= `revisions/r5/build-mera-hd.mjs`，重跑后 SVG 哈希一致）
+- `design/hd/mera-hd.svg` —— 当前采用（= `revisions/r6/mera-hd.svg`，sha256 `e856422c…`）
+- `design/hd/mera-hd.png` —— 当前预览（= `revisions/r6/mera-hd.png`，sha256 `c1fb0bde…`）
+- `design/hd/head-closeup.png` —— 当前头部 3× 特写（= `revisions/r6/head-closeup.png`）
+- `design/hd/build-mera-hd.mjs` —— 当前生成脚本（= `revisions/r6/build-mera-hd.mjs`，重跑后 SVG 哈希一致）
 - `design/hd/references/` —— 参考素材（用户手绘发型草图、Lead 验收截图）
-- `design/hd/revisions/r1/` … `r5/` —— 历史版本；r5 亦为当前版来源
+- `design/hd/revisions/r1/` … `r6/` —— 历史版本；r6 亦为当前版来源
 
 ## 发型演进（2026-12-14）
 
@@ -40,6 +41,7 @@ r2 覆盖了 r1，且当时没有备份。恢复方式：
 - r4：按用户手绘草图改成中分大发片（`references/hair-shape-sketch-2026-12-14.jpg`），
   出现可读的头顶轮廓与发缝——头发第一次成为"结构层"
 - r5：呆毛发根并入偏分，使发型自洽
+- r6：加空气刘海、耳朵略降、胸毛与尾巴略收、前爪稍大（用户定稿）
 
 已知取舍：头发现在是**人类头发**的语汇（细、长、有发丝线、中分），
 不再是纯绒毛。这换来了拟人化基础，代价是一部分"整身绒毛"的混沌软感。
