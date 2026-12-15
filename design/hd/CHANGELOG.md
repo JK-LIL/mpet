@@ -11,7 +11,8 @@
 | r4 | 2026-12-14 | ✅ 曾经采用 | **大刘海改版**：中分两片大发片、发缝有深度、发流顺向、两侧发尾垂落后外翘、中间三缕错落小束 + 两根细丝，发顶左右一高一低。呆毛保留螺旋主卷。只动 `ahoge` 层（27,099 → 77,883 bytes），其余 10 层与 r3 字节级一致。 |
 | r5 | 2026-12-14 | ☑️ 已归档 | **呆毛适配刘海**：发根移到偏分处顺发流长出，保留向内回卷，卷尖收细并补淡紫投影，两侧小翘毛高低错开、呼应发尾。只动 `ahoge` 层（77,883 → 77,980 bytes），其余 10 层与 r4 字节级一致。SVG 384,096 bytes，sha256 `a3ec49b4…`。 |
 | r6 | 2026-12-14 | ☑️ 已归档 | **空气刘海 + 整体比例**：中分六绺长短错落的薄发束微弯、露出额头通透感；耳朵略降（0.983×0.933）让呆毛更突出；胸毛与尾巴略收、前爪稍大让坐姿更稳。改动 `ahoge`、`ears`、`chest-ruff`、`limbs`、`tail` 五层，`face`/`body`/`haunches` 等其余层字节级不变。各层缩放以 `translate(c) scale(s) translate(-c)` 包裹实现，可逆、便于日后拆成骨架。SVG 387,197 bytes，sha256 `e856422c…`。 |
-| r7 | 2026-12-15 | ✅ 当前采用 | **闭眼表情层**：新增矢量 `closed-eyes` 隐藏图层（松弛上挑的闭眼弧线、外眼角睫毛、眉形与轻眼窝阴影）；两只睁眼分别命名 `eyeLeft` / `eyeRight`，外层保留 `irisStudy` 以继续复用细节图。默认状态仍显示睁眼，渲染与 r6 像素级一致（差异 0 px）；SVG 389,626 bytes，sha256 `5408f779…`，生成脚本 sha256 `50f43c6c…`。r6 及其之前的版本全部留在 `revisions/`，未覆盖。 |
+| r7 | 2026-12-15 | ☑️ 已归档 | **闭眼表情层**：新增矢量 `closed-eyes` 隐藏图层（松弛上挑的闭眼弧线、外眼角睫毛、眉形与轻眼窝阴影）。两只睁眼分别命名 `eyeLeft` / `eyeRight`，细节图继续引用 `eyeLeft` 内的 `irisStudy`。默认状态仍显示睁眼，渲染与 r6 像素级一致（差异 0 px）。SVG 389,626 bytes，sha256 `5408f779…`，生成脚本 sha256 `50f43c6c…`。 |
+| r8 | 2026-12-15 | ✅ 当前采用 | **尾巴被反复蹭时的微恼表情**：新增默认隐藏的独立矢量层 `face-pout`。收低内侧眉梢，略压上眼睑，保留紫眸高光，用透亮的腮红和抿起的小嘴表现鼓腮。该层用 1280×900 母版坐标，透明底，整层替换默认的脸部与睁眼或闭眼部件。移除新增层和它专用的定义后，SVG 与 r7 字节级一致。SVG 418,647 bytes，sha256 `35344df1…`，生成脚本 sha256 `bd6813f5…`。 |
 
 ## r1 恢复记录（2026-12-14）
 
@@ -26,12 +27,13 @@ r2 覆盖了 r1，且当时没有备份。恢复方式：
 
 ## 当前文件
 
-- `design/hd/mera-hd.svg` —— 当前采用（= `revisions/r7/mera-hd.svg`，sha256 `5408f779…`）
-- `design/hd/mera-hd.png` —— 当前预览（默认睁眼，与 r6 像素一致，= `revisions/r7/mera-hd.png`，sha256 `c1fb0bde…`）
-- `design/hd/head-closeup.png` —— 当前头部 3× 特写（默认睁眼，= `revisions/r7/head-closeup.png`）
-- `design/hd/build-mera-hd.mjs` —— 当前生成脚本（= `revisions/r7/build-mera-hd.mjs`，sha256 `50f43c6c…`，重跑后 SVG 哈希一致）
+- `design/hd/mera-hd.svg` —— 当前母版（= `revisions/r8/mera-hd.svg`，sha256 `35344df1…`）
+- `design/hd/mera-hd.png` —— 默认睁眼预览（与 r7 对应 PNG 字节一致，sha256 `c1fb0bde…`）
+- `design/hd/head-closeup.png` —— 默认睁眼的头部 3× 特写（与 r7 对应 PNG 字节一致）
+- `design/hd/build-mera-hd.mjs` —— 当前生成脚本（= `revisions/r8/build-mera-hd.mjs`，sha256 `bd6813f5…`）
+- `design/hd/preview.html` —— 当前母版预览页
 - `design/hd/references/` —— 参考素材（用户手绘发型草图、Lead 验收截图）
-- `design/hd/revisions/r1/` … `r7/` —— 历史版本；r7 为当前版来源。`closed-eyes` 层在母版里默认 `display:none`，由 `tools/export-parts.mjs` 单独导出给运行时。
+- `design/hd/revisions/r1/` … `r8/` —— 版本归档。`r8/` 保存母版、脚本、两张 PNG 和预览页。`closed-eyes` 与 `face-pout` 在母版里同级，均为 `display:none`，供运行时单独导出。
 
 ## 发型演进（2026-12-14）
 

@@ -1,6 +1,6 @@
 {
   "source": "design/hd/mera-hd.svg",
-  "sourceSha256": "5408f779bb07de0fec9e891f312d91701ecb4a7b74f8e8902761dc386b1a6a6a",
+  "sourceSha256": "35344df192aaf769d9c68f9accdc8acddc6db687262ee1d9fed12c8f4222aae4",
   "viewBox": [
     0,
     0,
@@ -21,7 +21,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "shadow.svg",
-      "bytes": 19414
+      "bytes": 20357
     },
     {
       "id": "tail",
@@ -32,7 +32,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "tail.svg",
-      "bytes": 87681
+      "bytes": 88624
     },
     {
       "id": "haunches",
@@ -43,7 +43,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "haunches.svg",
-      "bytes": 24307
+      "bytes": 25250
     },
     {
       "id": "ears",
@@ -54,7 +54,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "ears.svg",
-      "bytes": 40486
+      "bytes": 41429
     },
     {
       "id": "body",
@@ -65,7 +65,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "body.svg",
-      "bytes": 87395
+      "bytes": 88338
     },
     {
       "id": "chest-ruff",
@@ -76,7 +76,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "chest-ruff.svg",
-      "bytes": 69230
+      "bytes": 70173
     },
     {
       "id": "limbs",
@@ -87,7 +87,7 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "limbs.svg",
-      "bytes": 25523
+      "bytes": 26466
     },
     {
       "id": "face",
@@ -101,7 +101,7 @@
         "eyeRight"
       ],
       "file": "face.svg",
-      "bytes": 21793
+      "bytes": 22736
     },
     {
       "id": "eyes-open",
@@ -115,7 +115,7 @@
       ],
       "dropChildren": null,
       "file": "eyes-open.svg",
-      "bytes": 43193
+      "bytes": 44136
     },
     {
       "id": "eyes-closed",
@@ -126,7 +126,18 @@
       "onlyChildren": null,
       "dropChildren": null,
       "file": "eyes-closed.svg",
-      "bytes": 21385
+      "bytes": 22328
+    },
+    {
+      "id": "face-pout",
+      "kind": "soft",
+      "layers": [
+        "face-pout"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "face-pout.svg",
+      "bytes": 48004
     },
     {
       "id": "ahoge",
@@ -139,7 +150,7 @@
       ],
       "dropChildren": null,
       "file": "ahoge.svg",
-      "bytes": 33301
+      "bytes": 34244
     },
     {
       "id": "hair-wings",
@@ -152,7 +163,7 @@
       ],
       "dropChildren": null,
       "file": "hair-wings.svg",
-      "bytes": 63199
+      "bytes": 64142
     },
     {
       "id": "hair-locks",
@@ -165,7 +176,7 @@
       ],
       "dropChildren": null,
       "file": "hair-locks.svg",
-      "bytes": 40785
+      "bytes": 41728
     }
   ]
 }

@@ -8,7 +8,7 @@ import {loadParts} from './loader.js';
 import {buildScene, sampleDisp} from './scene.js';
 import {drawWarpedPart, drawStatic} from './warp.js';
 import {createGLRenderer} from './gl.js';
-import {Reactions} from './reactions.js';
+import {Reactions, TailDodge, TailRub} from './reactions.js';
 
 const W = 1280;
 const H = 900;
@@ -42,6 +42,7 @@ const state = {
 };
 
 const pointer = {
+  id: null,
   x: W * 0.5,
   y: H * 0.32,
   px: W * 0.5,
@@ -72,7 +73,7 @@ const octx = overlay.getContext('2d', {alpha: true});
  *  - WebGL 把每个部件当作一张纹理、整张三角网格一次光栅化，共享边只画一次，
  *    彻底没有 Canvas2D 逐三角形裁剪的斜向接缝/重复合成。
  *  - WebGL2 不可用，或上下文丢失时，退回 Canvas2D（仍可用，只是会有接缝）。
- *  - 指针圈 / 调试网格 / 尾巴爱心永远画在 2D overlay 上，不参与变形。
+ *  - 指针圈 / 调试网格永远画在 2D overlay 上，不参与变形。
  */
 let glRenderer = null;
 if (!DEBUG.force2d) {
@@ -103,7 +104,7 @@ overlay.height = H;
  * 把角色包围盒按"contain"塞进画布，这样竖屏手机上角色也能占满屏幕，
  * 而不是缩成中间一条小横带。
  */
-const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H};
+const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H, availW: W};
 
 function fitCamera() {
   if (!scene) return;
@@ -143,7 +144,7 @@ function fitCamera() {
     ? (panel.offsetWidth + 12) * dpr
     : 0;
 
-  const availW = cam.cw - panelW;
+  const availW = cam.availW = cam.cw - panelW;
   const pad = 0.94;
   const s = Math.min(availW / bw, cam.ch / bh) * pad;
   cam.s = s;
@@ -155,12 +156,27 @@ let scene = null;
 let allParts = null;
 let quality = 1; // 网格密度倍率：越小越精细也越慢
 const reactions = new Reactions();
+const tailDodge = new TailDodge();
+const tailRub = new TailRub();
+let tailItem = null;
+let tailLastContact = null;
+let poutHold = 0;
+
+function resetTail() {
+  if (tailItem) tailDodge.clear(tailItem.mesh);
+  tailDodge.amount = tailDodge.velocity = 0;
+  tailDodge.pose = null;
+  tailRub.reset();
+  tailLastContact = null;
+  poutHold = 0;
+}
 
 /**
  * 性格状态机（每帧由 updateMood 更新）：
  *   fast     0..1   头上够快、够持续的抚摸 → 伸出脖子并闭眼
  *   eyes     0..1   闭眼程度（渲染时用来压扁睁眼 + 淡入闭眼）
- *   tail     0..1   摸到尾巴时累积的“尾巴好感”，驱动摇尾、卷尾、爱心
+ *   tail     0..1   躲闪姿态的目标强度，带动偏头和竖耳
+ *   pout     0..1   连续追蹭尾巴后微恼的程度
  *   earL/R   -0.3..1.4 左右耳下压量（负值 = 竖起/警觉）
  * 面板参数 earFold / tailPet / fastPet 在应用时乘上去，方便单独关掉某一种反应。
  */
@@ -172,6 +188,7 @@ const mood = {
   eyes: 0,
   tail: 0,
   tailAmt: 0,
+  pout: 0,
   earL: 0,
   earR: 0,
   speed: 0,
@@ -186,6 +203,8 @@ function resetMood() {
   mood.eyes = 0;
   mood.tail = 0;
   mood.tailAmt = 0;
+  mood.pout = 0;
+  resetTail();
   mood.earL = 0;
   mood.earR = 0;
   mood.speed = 0;
@@ -219,9 +238,7 @@ function updateHeadPose(dt) {
 
   // 摸头时头会靠向手；快速抚摸时反过来抬起/前伸，过渡带（脖子）被拉开。
   // 摸尾巴时头会稍稍偏过去看一眼——这也是“摸尾巴特化”的一部分。
-  const onHead = pointer.active && pointer.press > 0.02 &&
-    (pointer.zone === 'head' || pointer.zone === 'ear-left' || pointer.zone === 'ear-right');
-  const onTail = pointer.active && pointer.press > 0.02 && pointer.zone === 'tail';
+  const onHead = pointer.active && pointer.press > 0.02 && HEAD_ZONES.has(pointer.zone);
   let tx = 0;
   let ty = 0;
   let trot = 0;
@@ -231,8 +248,8 @@ function updateHeadPose(dt) {
     tx = nx * (13 * pointer.press + 5 * Math.min(1, fast));
     ty = 7 * pointer.press * (1 - Math.min(1, fast)) - Math.min(30, 27 * fast);
     trot = nx * (0.055 * pointer.press + 0.012 * Math.min(1, fast));
-  } else if (onTail) {
-    const nx = clamp((pointer.x - cx) / (b.w * 0.5), -1, 1);
+  } else if (mood.tailAmt > 0.002 && tailLastContact) {
+    const nx = clamp((tailLastContact.x - cx) / (b.w * 0.5), -1, 1);
     const amt = clamp(mood.tailAmt, 0, 1);
     tx = nx * 14 * amt;
     ty = -4 * amt;
@@ -373,21 +390,59 @@ function partAlphaAt(part, x, y) {
   return h.data[Math.round(fy) * h.w + Math.round(fx)];
 }
 
+const EXPRESSION_PARTS = new Set(['face', 'face-pout', 'eyes-open', 'eyes-closed']);
+
+/** 用与两个渲染器一致的三角形，把显示坐标映射回尾巴的 alpha 掩码。 */
+function warpedTailAlpha(it, x, y) {
+  const {parts, triangles} = it.mesh;
+  for (const {a, b, c} of triangles) {
+    const p = parts[a];
+    const q = parts[b];
+    const r = parts[c];
+    if (x < Math.min(p.x, q.x, r.x) || x > Math.max(p.x, q.x, r.x) ||
+        y < Math.min(p.y, q.y, r.y) || y > Math.max(p.y, q.y, r.y)) continue;
+    const ux = q.x - p.x;
+    const uy = q.y - p.y;
+    const vx = r.x - p.x;
+    const vy = r.y - p.y;
+    const det = ux * vy - uy * vx;
+    if (Math.abs(det) < 1e-6) continue;
+    const s = ((x - p.x) * vy - (y - p.y) * vx) / det;
+    const t = (ux * (y - p.y) - uy * (x - p.x)) / det;
+    if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
+    const rx = p.ox + s * (q.ox - p.ox) + t * (r.ox - p.ox);
+    const ry = p.oy + s * (q.oy - p.oy) + t * (r.oy - p.oy);
+    const alpha = partAlphaAt(it.part, rx, ry);
+    if (alpha > 24) return alpha;
+  }
+  return 0;
+}
+
 /** 从上到下找最上层、在触点处真的有颜料的部件 */
 function hitTestAt(x, y) {
   if (!scene) return null;
+  let eyeFx;
   for (let i = scene.items.length - 1; i >= 0; i--) {
     const it = scene.items[i];
-    if (it.visible === false || !it.part || !it.part.hit) continue;
-    if (it.id === 'shadow') continue; // 地面阴影不算身体
+    if (it.visible === false || !it.part?.hit || it.id === 'shadow') continue;
+    if (it.id === 'tail' && it.mesh && !DEBUG.static) {
+      if (warpedTailAlpha(it, x, y) > 24) return it;
+      continue;
+    }
     let rx = x;
     let ry = y;
-    // 网格可能被头姿态 / 手拖走了；反推一下静止坐标，再查 alpha 掩码。
-    if (it.dynamic && it.mesh) {
+    if (EXPRESSION_PARTS.has(it.id)) {
+      eyeFx ??= eyeRenderState();
+      if (eyeFx.alpha[it.id] <= 0.003) continue;
+      const sq = eyeFx.squash[it.id];
+      if (sq) ry = sq.y + (y - sq.y) / sq.s;
+    }
+    if (it.dynamic && it.mesh && !DEBUG.static) {
+      const hitY = ry;
       for (let k = 0; k < 2; k++) {
         const d = sampleDisp(it.mesh, rx, ry);
         rx = x - d.x;
-        ry = y - d.y;
+        ry = hitY - d.y;
       }
     }
     if (partAlphaAt(it.part, rx, ry) > 24) return it;
@@ -407,6 +462,7 @@ function zoneForHit(it, x, y) {
     case 'hair-wings':
     case 'hair-locks':
     case 'face':
+    case 'face-pout':
     case 'eyes-open':
     case 'eyes-closed':
       return 'head';
@@ -445,7 +501,7 @@ function updatePointerZone() {
     pointer.zone = 'none';
     return;
   }
-  // 只用当前真实命中的部位：手离开宠物就不再续反应/冒爱心。
+  // 只用当前真实命中的部位：指针语义区域仍反映当前实际命中。
   // 18px 的半径补偿已经能兜住快速划过发丝边缘的字形缝隙。
   pointer.zone = findZoneAt(pointer.x, pointer.y);
 }
@@ -475,9 +531,9 @@ const HEAD_ZONES = new Set(['head', 'ear-left', 'ear-right']);
 
 /**
  * 每帧更新性格状态机。
- *  - 快速抚摸：在头/耳上以 > 560px/s 持续 ~0.1s，保持 0.5s 的“快摸惯性”，
+ *  - 快速抚摸：在头/耳上以 > 500px/s 持续 ~0.1s，保持 0.5s 的“快摸惯性”，
  *    这样不会在每一笔之间眨回睁眼；停下后 0.5s 再慢慢松开。
- *  - 摸尾巴：触到尾巴就累积，和速度有关；离开后按 2.4/s 衰减。
+ *  - 摸尾巴：接触后躲开，短暂失去接触仍保持躲闪。
  *  - 耳朵：头的每个区域都会让两耳往下；单独摸某只耳朵则该侧更多；
  *    摸尾巴时耳朵反而微微竖起（负 fold）。
  */
@@ -509,10 +565,26 @@ function updateMood(dt) {
   mood.eyes += (eyeTarget - mood.eyes) * Math.min(1, dt * (eyeTarget > mood.eyes ? 16 : 9));
   mood.eyes = clamp(mood.eyes, 0, 1);
 
-  const tailTarget = pointer.active && zone === 'tail' ? clamp(0.3 + sp / 1000, 0.3, 1) : 0;
-  mood.tail += (tailTarget - mood.tail) * Math.min(1, dt * (tailTarget > mood.tail ? 6 : 2.4));
-  mood.tail = clamp(mood.tail, 0, 1);
-  mood.tailAmt = mood.tail * (P.tailPet ?? 1);
+  const tailScale = clamp(P.tailPet ?? 1, 0, 1.5);
+  const contact = tailScale > 0 && tailItem?.visible !== false && pointer.active && zone === 'tail';
+  if (contact) {
+    if (!tailDodge.pose || Math.abs(tailDodge.amount) < 0.07 && !tailLastContact) {
+      tailDodge.choose(pointer, tailViewport(), tailItem.part, Math.min(1, tailScale));
+    }
+    tailLastContact = {x: pointer.x, y: pointer.y};
+  }
+  const away = tailLastContact && Math.hypot(pointer.x - tailLastContact.x, pointer.y - tailLastContact.y);
+  const onTail = tailScale > 0 && pointer.active && tailItem?.visible !== false &&
+    (contact || (tailLastContact && away * cam.s / cam.dpr < 33));
+  const tailTarget = onTail ? 1 : 0;
+  mood.tail += (tailTarget - mood.tail) * (1 - Math.exp(-dt * (onTail ? 15 : 7)));
+  mood.tailAmt = mood.tail * tailScale;
+  poutHold = tailScale > 0 ? Math.max(0, poutHold - dt) : 0;
+  const poutTarget = tailScale > 0 && poutHold > 0 ? 1 : 0;
+  mood.pout = tailScale > 0
+    ? poutTarget + (mood.pout - poutTarget) * Math.exp(-dt * (poutTarget > mood.pout ? 27 : 6.5))
+    : 0;
+  if (!onTail && !contact) tailLastContact = null;
 
   const speedFrac = clamp(sp / 800, 0, 1);
   let earL = 0;
@@ -526,10 +598,9 @@ function updateMood(dt) {
       earL = 0.30 * pointer.press;
     } else if (zone === 'head') {
       earL = earR = 0.70 * pointer.press + 0.18 * speedFrac + 0.15 * smooth(mood.fast);
-    } else if (zone === 'tail') {
-      earL = earR = -0.16 * clamp(mood.tailAmt, 0, 1);
     }
   }
+  if (!onHead) earL = earR = -0.16 * clamp(mood.tailAmt, 0, 1);
   earL = clamp(earL, -0.3, 1.4);
   earR = clamp(earR, -0.3, 1.4);
   const earRate = dt * (Math.abs(earL) + Math.abs(earR) > Math.abs(mood.earL) + Math.abs(mood.earR) ? 10 : 5);
@@ -538,112 +609,45 @@ function updateMood(dt) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 摸尾巴专属的爱心粒子                                                 */
-/* ------------------------------------------------------------------ */
-
-let hearts = [];
-const MAX_HEARTS = 28;
-let heartClock = 0;
-let heartSeed = 0x1a2b3c4d;
-
-function heartRand() {
-  heartSeed = (Math.imul(heartSeed, 1664525) + 1013904223) >>> 0;
-  return heartSeed / 4294967296;
-}
-
-function clearHearts() {
-  hearts = [];
-  heartClock = 0;
-  heartSeed = 0x1a2b3c4d;
-}
-
-function spawnHeart(x, y) {
-  if (hearts.length >= MAX_HEARTS) hearts.shift();
-  // 爱心在屏幕上的大小要保持一致：桌面和手机镜头比例差很多，
-  // 所以把世界坐标尺寸乘以「一个 CSS 像素对应多少世界单位」。
-  const unit = cam.dpr / cam.s;
-  hearts.push({
-    x,
-    y,
-    unit,
-    vx: (heartRand() - 0.5) * 26 * unit,
-    vy: (-26 - heartRand() * 24) * unit,
-    age: 0,
-    life: 0.95 + heartRand() * 0.45,
-    size: (9 + heartRand() * 6) * unit,
-    rot: (heartRand() - 0.5) * 0.9,
-    spin: (heartRand() - 0.5) * 1.6,
-    lilac: heartRand() < 0.35,
-    sway: heartRand() * Math.PI * 2,
-  });
-}
-
-function updateHearts(dt) {
-  const petting = pointer.active && pointer.zone === 'tail' && mood.tailAmt > 0.2;
-  if (petting) {
-    heartClock -= dt;
-    if (heartClock <= 0) {
-      const unit = cam.dpr / cam.s;
-      spawnHeart(pointer.x + (heartRand() - 0.5) * 70 * unit, pointer.y + (heartRand() - 0.5) * 48 * unit);
-      heartClock = 0.16 + heartRand() * 0.14;
-    }
-  } else {
-    heartClock = Math.min(heartClock, 0.12);
-  }
-  for (const h of hearts) {
-    h.age += dt;
-    h.x += (h.vx + Math.sin(h.age * 4.2 + h.sway) * 12 * h.unit) * dt;
-    h.y += h.vy * dt;
-    h.vy -= 5 * h.unit * dt;
-    h.rot += h.spin * dt;
-  }
-  hearts = hearts.filter((h) => h.age < h.life);
-}
-
-/** 在已经设好世界变换的 overlay 2D context 上画爱心 */
-function drawHearts(ctx) {
-  if (!hearts.length) return;
-  ctx.save();
-  for (const h of hearts) {
-    const t = h.age / h.life;
-    const a = Math.min(1, t / 0.12) * Math.max(0, 1 - Math.max(0, (t - 0.62) / 0.38));
-    if (a <= 0.002) continue;
-    const s = h.size * (0.65 + 0.5 * Math.min(1, t / 0.25));
-    ctx.save();
-    ctx.translate(h.x, h.y);
-    ctx.rotate(h.rot);
-    ctx.globalAlpha = a * 0.9;
-    ctx.fillStyle = h.lilac ? '#d3a5f0' : '#ff8fb4';
-    ctx.beginPath();
-    ctx.moveTo(0, s * 0.34);
-    ctx.bezierCurveTo(-s * 1.08, -s * 0.32, -s * 0.52, -s * 1.02, 0, -s * 0.38);
-    ctx.bezierCurveTo(s * 0.52, -s * 1.02, s * 1.08, -s * 0.32, 0, s * 0.34);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = a * 0.72;
-    ctx.fillStyle = '#fff6fb';
-    ctx.beginPath();
-    ctx.ellipse(-s * 0.34, -s * 0.48, s * 0.18, s * 0.11, -0.55, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-  ctx.restore();
-}
-
-/* ------------------------------------------------------------------ */
 /* 输入                                                                */
 /* ------------------------------------------------------------------ */
 
 function toWorld(e) {
-  const r = canvas.getBoundingClientRect();
-  const px = (e.clientX - r.left) * cam.dpr;
-  const py = (e.clientY - r.top) * cam.dpr;
-  return {x: (px - cam.tx) / cam.s, y: (py - cam.ty) / cam.s};
+  if (!scene) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = (e.clientX - rect.left) * cam.dpr;
+  const py = (e.clientY - rect.top) * cam.dpr;
+  const pv = breathPivot();
+  return {
+    x: pv.x + ((px - cam.tx) / cam.s - pv.x) / breathScale,
+    y: pv.y + ((py - cam.ty) / cam.s - pv.y) / breathScale,
+  };
+}
+
+function tailViewport() {
+  return {
+    left: -cam.tx / cam.s + 8, right: (cam.availW - cam.tx) / cam.s - 8,
+    top: -cam.ty / cam.s + 8, bottom: (cam.ch - cam.ty) / cam.s - 8,
+  };
+}
+
+function sampleTailRub(x, y, t, contact) {
+  if ((P.tailPet ?? 1) <= 0 || !tailItem || tailItem.visible === false) return;
+  if (tailRub.sample(x, y, t, contact)) poutHold = 0.8;
+}
+
+function tailContactAt(x, y) {
+  return hitTestAt(x, y)?.id === 'tail';
 }
 
 function onDown(e) {
-  canvas.setPointerCapture?.(e.pointerId);
+  if (pointer.id !== null) return;
   const w = toWorld(e);
+  if (!w) return;
+  pointer.id = e.pointerId;
+  canvas.setPointerCapture?.(e.pointerId);
+  tailRub.reset();
+  sampleTailRub(e.clientX, e.clientY, e.timeStamp / 1000, tailContactAt(w.x, w.y));
   pointer.x = pointer.px = w.x;
   pointer.y = pointer.py = w.y;
   pointer.active = true;
@@ -662,9 +666,18 @@ function onDown(e) {
 }
 
 function onMove(e) {
+  if (pointer.id !== null && e.pointerId !== pointer.id) return;
   const w = toWorld(e);
+  if (!w) return;
   const now = performance.now();
   if (pointer.active) {
+    if ((P.tailPet ?? 1) > 0 && tailItem?.visible) {
+      const samples = e.getCoalescedEvents?.();
+      for (const sample of samples?.length ? samples : [e]) {
+        const point = sample === e ? w : toWorld(sample);
+        sampleTailRub(sample.clientX, sample.clientY, sample.timeStamp / 1000, tailContactAt(point.x, point.y));
+      }
+    }
     pointer.px = pointer.x;
     pointer.py = pointer.y;
     // 直接用移动事件之间的时间估速度：rAF 掉帧时也不容易漏掉“快速摸”。
@@ -685,6 +698,9 @@ function onMove(e) {
 }
 
 function onUp(e) {
+  if (e.pointerId !== pointer.id) return;
+  pointer.id = null;
+  tailRub.reset();
   pointer.active = false;
   pointer.dragging = false;
   pointer.targetPress = 0;
@@ -702,6 +718,7 @@ function onUp(e) {
 function bindCanvasInput() {
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('lostpointercapture', onUp);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 bindCanvasInput();
@@ -720,6 +737,8 @@ function switchTo2D() {
   canvas.width = cam.cw || W;
   canvas.height = cam.ch || H;
   if (pointer.active || pointer.dragging) {
+    pointer.id = null;
+    tailRub.reset();
     pointer.active = false;
     pointer.dragging = false;
     pointer.targetPress = 0;
@@ -821,6 +840,8 @@ function simulate(dt) {
 
   let lastPointer = null;
 
+  if (tailItem) tailDodge.clear(tailItem.mesh);
+  const rubPointer = (P.tailPet ?? 1) > 0 && (pointer.zone === 'tail' || tailDodge.amount > 0.03);
   for (let s = 0; s < sub; s++) {
     pointer.vx = vx;
     pointer.vy = vy;
@@ -843,6 +864,7 @@ function simulate(dt) {
       vy: pointer.vy,
       speed: pointer.speed,
       zone: pointer.zone,
+      onHead: HEAD_ZONES.has(pointer.zone),
       inX,
       inY,
       active: pointer.active,
@@ -850,7 +872,7 @@ function simulate(dt) {
 
     for (const it of scene.items) {
       if (!it.dynamic) continue;
-      it.mesh.step(h, P, livePointer);
+      it.mesh.step(h, P, it.id === 'tail' && rubPointer ? null : livePointer);
     }
 
     lastPointer = livePointer;
@@ -858,7 +880,7 @@ function simulate(dt) {
 
   // 性格反应一帧一次（以前写在子步里，相当于用力翻倍）
   if (lastPointer) reactions.update({items: scene.items, pointer: lastPointer, dt, P, mood});
-  updateHearts(dt);
+  if (tailItem) tailDodge.update(tailItem.mesh, dt, clamp(mood.tailAmt, 0, 1));
 
   pointer.px = pointer.x;
   pointer.py = pointer.y;
@@ -883,11 +905,15 @@ function eyeRenderState() {
   const eased = smooth(c);
   let eyeCenterY = 459;
   if (scene) eyeCenterY += sampleDisp(scene.body.mesh, 364, 459).y;
+  const pout = smooth((mood.pout - 0.46) / 0.12);
+  const normal = 1 - pout;
   return {
     alpha: {
+      face: normal,
+      'face-pout': pout,
       // 先压成一条缝，再用很短的交叉淡入换成闭眼线稿；避免长时间“重影”。
-      'eyes-open': 1 - smooth((c - 0.64) / 0.07),
-      'eyes-closed': smooth((c - 0.67) / 0.07),
+      'eyes-open': normal * (1 - smooth((c - 0.64) / 0.07)),
+      'eyes-closed': normal * smooth((c - 0.67) / 0.07),
     },
     squash: {
       'eyes-open': {y: eyeCenterY, s: 1 - 0.9 * eased},
@@ -947,14 +973,13 @@ function render() {
     ctx.restore();
   }
 
-  // 2D overlay：指针圈、调试网格、尾巴爱心
+  // 2D overlay：指针圈、调试网格
   octx.setTransform(1, 0, 0, 1, 0, 0);
   octx.clearRect(0, 0, cam.cw, cam.ch);
   if (scene) {
     octx.setTransform(cam.s, 0, 0, cam.s, cam.tx, cam.ty);
     if (state.showMesh) drawMeshOverlay();
     if (pointer.active || pointer.press > 0.02) drawPointer();
-    drawHearts(octx);
   }
 
   if (glRenderer && DEBUG.probe === 'bench') glRenderer.finish();
@@ -1036,7 +1061,7 @@ function updateHud() {
   if (DEBUG.info) {
     txt += ` | zone ${pointer.zone} · speed ${mood.speed.toFixed(0)} (${mood.cssSpeed.toFixed(0)} css)` +
       ` · fast ${mood.fast.toFixed(2)} eyes ${mood.eyes.toFixed(2)}` +
-      ` · tail ${mood.tail.toFixed(2)}` +
+      ` · tail ${mood.tail.toFixed(2)} pout ${mood.pout.toFixed(2)}` +
       ` · ears ${mood.earL.toFixed(2)}/${mood.earR.toFixed(2)}` +
       ` · render ${renderMs.toFixed(1)}ms`;
   }
@@ -1169,11 +1194,10 @@ function wireButtons() {
   });
 
   document.getElementById('btnReset').addEventListener('click', () => {
+    resetMood();
     for (const it of scene.items) if (it.dynamic) it.mesh.reset();
     reactions.reset();
     resetHeadPose();
-    resetMood();
-    clearHearts();
   });
 
   window.addEventListener('resize', () => {
@@ -1185,14 +1209,15 @@ function wireButtons() {
     q.addEventListener('change', () => {
       quality = parseFloat(q.value);
       if (glRenderer) glRenderer.clear();
+      resetTail();
       scene = buildScene(allParts, P, quality);
+      tailItem = scene.items.find((it) => it.id === 'tail');
       applyDebugVisibility();
       fitCamera();
       buildLayerPanel();
       reactions.reset();
       resetHeadPose();
       resetMood();
-      clearHearts();
       toast(`网格精度：${q.selectedOptions[0].textContent}`);
     });
   }
@@ -1247,6 +1272,9 @@ function driveAutoPet() {
 /* ------------------------------------------------------------------ */
 
 async function boot() {
+  const saved = localStorage.getItem('mera-lab-params');
+  if (saved) Object.assign(P, JSON.parse(saved));
+
   // ?set=pressForce:60,radius:70  —— 调参时不用改代码
   const setParam = QS.get('set');
   if (setParam) {
@@ -1256,12 +1284,10 @@ async function boot() {
     }
   }
 
-  const saved = localStorage.getItem('mera-lab-params');
-  if (saved) Object.assign(P, JSON.parse(saved));
-
   const parts = await loadParts('assets/parts');
   allParts = parts;
   scene = buildScene(parts, P, quality);
+  tailItem = scene.items.find((it) => it.id === 'tail');
   applyDebugVisibility();
   fitCamera();
 
@@ -1286,13 +1312,37 @@ async function boot() {
     window.__mera = {
       P, DEBUG, QS, pointer, scene, reactions, state, cam, headPose, mood,
       simulate, render, updateBreath, fingerRadius, glRenderer,
-      getHearts: () => hearts, hitTestAt, findZoneAt, eyeRenderState,
+      tailDodge, tailRub, hitTestAt, findZoneAt, eyeRenderState,
     };
   }
 
   const loading = document.getElementById('loading');
   loading.classList.add('hide');
   setTimeout(() => loading.remove(), 500);
+}
+
+/** 在躲开的真实尾羽上找一小段往返路径，避免探针擦到遮挡尾巴的头发。 */
+function tailProbePath(x, y) {
+  const unit = cam.dpr / cam.s;
+  let best = null;
+  let bestScore = 0;
+  for (let cy = y - 200; cy <= y + 240; cy += 25) {
+    for (let cx = x - 290; cx <= x + 150; cx += 25) {
+      if (!tailContactAt(cx, cy)) continue;
+      for (const [dx, dy] of [[1, 0], [0.71, 0.71], [0, 1], [-0.71, 0.71]]) {
+        let hits = 0;
+        for (let t = -24; t <= 24; t += 6) {
+          if (tailContactAt(cx + dx * t * unit, cy + dy * t * unit)) hits++;
+        }
+        const score = hits - Math.hypot(cx - x, cy - y) / 260;
+        if (score > bestScore) {
+          bestScore = score;
+          best = {x: cx, y: cy, dx, dy};
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /** 脚本化摸头：不靠人手，用固定步数推进物理，出可复现的截图 */
@@ -1302,7 +1352,7 @@ function runProbe(mode, steps) {
   const cy = DEBUG.py ?? 300;
   const wantsPointer =
     mode === 'press' || mode === 'drag' || mode === 'release' || mode === 'verify' ||
-    mode === 'dragdown' || mode === 'tilt' || mode === 'ear' || mode === 'tail' || mode === 'fast' || mode === 'sweep';
+    mode === 'dragdown' || mode === 'tilt' || mode === 'ear' || mode === 'tail' || mode === 'rub' || mode === 'fast' || mode === 'sweep';
   pointer.active = wantsPointer;
   pointer.dragging = wantsPointer;
   pointer.x = pointer.px = cx;
@@ -1364,17 +1414,35 @@ function runProbe(mode, steps) {
       pointer.y = 145 + i * 1.35;
       simulate(dt);
     }
-  } else if (mode === 'tail') {
-    // 顺着尾巴往上摸：触发尾巴卷动、摇尾和爱心
-    pointer.x = pointer.px = 790;
-    pointer.y = pointer.py = 620;
+  } else if (mode === 'tail' || mode === 'rub') {
+    // 点在尾羽中段，先让她躲开，再用固定的屏幕距离追蹭躲开的尾巴。
+    const x = DEBUG.px ?? 790;
+    const y = DEBUG.py ?? 493;
+    const css = cam.s / cam.dpr;
+    pointer.x = pointer.px = x;
+    pointer.y = pointer.py = y;
+    const sample = (i) => sampleTailRub(pointer.x * css, pointer.y * css, i * dt,
+      tailContactAt(pointer.x, pointer.y));
+    let path = null;
     for (let i = 0; i < steps; i++) {
-      const t = i / Math.max(1, steps - 1);
-      pointer.px = pointer.x;
-      pointer.py = pointer.y;
-      pointer.x = 790 + Math.sin(t * Math.PI * 2) * 55;
-      pointer.y = 620 - t * 260;
+      if (mode === 'rub' && tailItem && i >= 18) {
+        path ??= tailProbePath(x, y);
+        const cycle = (i - 18) % 14 / 14;
+        const distance = (1 - Math.abs(cycle * 2 - 1) * 2) * 26 / css;
+        if (path) {
+          pointer.x = path.x + distance * path.dx;
+          pointer.y = path.y + distance * path.dy;
+        }
+      }
+      sample(i);
       simulate(dt);
+    }
+    const release = clamp(parseInt(QS.get('release'), 10) || 0, 0, 600);
+    if (release > 0) {
+      pointer.active = pointer.dragging = false;
+      pointer.targetPress = 0;
+      tailRub.reset();
+      for (let i = 0; i < release; i++) simulate(dt);
     }
   } else if (mode === 'fast') {
     // 在头顶快速来回：触发伸脖子 + 闭眼；最后一帧仍保持闭眼

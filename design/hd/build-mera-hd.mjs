@@ -177,8 +177,7 @@ L('lashShade','080a27/.81 251938/0',0,-49,0,2,true);
 R('glint','fffde1 dae2ff/.71 cfa8ff/0');R('violetFire','ffd0ff da92fa/.64 b75def/0');
 const lens='M-56 0 C-50 -30 -31 -52 -2 -52 C31 -52 50 -27 55 8 Q57 18 62 23 Q54 23 46 30 C16 67 -43 58 -56 0Z';
 mask('aperture',lens);
-function eye(sign){
- let e=E(-1,1,85,78,'@ao',.33)+blur(S(lens,'#b26889',8,.35),4)+P(lens,'@sclera');
+function eyeIris(sign){
  let inner=E(0,-1,51,56,'#35194e')+E(0,-1,48,53,'@iris')+E(-2,37,44,19,'@violetFire',.91);
  let rays=['','',''];
  for(let i=0;i<168;i++){
@@ -189,6 +188,10 @@ function eye(sign){
  inner+=E(1,-1,27.2,35.3,'#9a5ada',.82)+E(1,-3,25.9,35,'@abyss')+E(2,-7,22,31,'#190d35',.76)+P(lens,'@lashShade');
  inner+=P('M-45 9 C-36 39 3 55 31 27 Q41 18 44 9 Q36 50 1 49 Q-33 48 -45 9','#ffddf5',.46)+E(-9,40,31,11,'@glint',.74);
  inner+=T(`scale(${sign} 1)`,E(-12,-31,60,42,'@glass',.82)+P('M-48 -11 Q-10 -35 49 -12 L38 -40 L-15 -58Z','#c3c0ff',.1)+E(-19,-22,26,27,'@glint',.94)+T('rotate(28 -19 -22)',E(-19,-22,13.7,16.4,'#fff'))+C(1,-33,4.2,'#fff',.96)+C(-35,-4,3.3,'#fffbfe',.9)+E(24,21,15,18,'@glint',.85)+star(24,21,7.7,'#fff',1,1.18)+C(13,30,2.5,'#fff',.93)+C(-23,28,2.2,'#fff',.84)+S('M-41 12 Q-38 27 -22 36','#fff5ea',2.4,.82));
+ return inner;
+}
+function eye(inner){
+ let e=E(-1,1,85,78,'@ao',.33)+blur(S(lens,'#b26889',8,.35),4)+P(lens,'@sclera');
  e+=clip('aperture',inner)+P('M42 33 Q49 19 52 8 Q55 21 62 23 Q52 23 42 33','#d07f8b',.84)+C(53,21,2,'#fff1e9');
  e+=S('M-56 0 C-46 52 13 72 46 30 Q54 23 62 23','#784b72',2,.9)+S('M-31 46 Q-9 62 22 52','#fff8fa',2.6,.98);
  e+=P('M-56 12 Q-58 2 -63 -2 Q-57 -1 -54 -7 Q-64 -9 -69 -18 Q-59 -13 -51 -20 Q-58 -23 -59 -31 Q-54 -25 -46 -29 C-28 -64 10 -67 36 -43 Q53 -24 56 10 C44 -27 29 -47 -3 -47 C-33 -47 -51 -17 -56 12Z','@lashes');
@@ -196,7 +199,8 @@ function eye(sign){
  return e;
 }
 let face=mirror('blushedFur',E(204,539,80,46,'@rose',.75)+E(202,544,59,29,'@rose',.5)+S('M175 545 l7 -10 M188 548 l8 -12 M203 549 l6 -9','#da808e',2.5,.61)+C(161,532,3.1,'#fff7ea',.83)+C(171,527,1.9,'#fff7ea',.95));
-face+=G(G(eye(1),'id="irisStudy"'),'id="eyeLeft" transform="translate(253 459)"')+G(eye(-1),'id="eyeRight" transform="translate(475 459) scale(-1 1)"');
+const irisLeft=eyeIris(1),irisRight=eyeIris(-1);
+face+=G(G(eye(irisLeft),'id="irisStudy"'),'id="eyeLeft" transform="translate(253 459)"')+G(eye(irisRight),'id="eyeRight" transform="translate(475 459) scale(-1 1)"');
 R('muzzle','fffef9 fffdf8/.98 fff8f4/.7 fff7f4/0',.5,.42,.55);
 R('truffle','ffcac1 eb8e93 b95872 783e61',.43,.16,.89);
 let muzzle=E(364,577,92,34,'@ao',.43)+E(364,581,49,29,'@muzzle')+E(364,588,25,9,'@rose',.64);
@@ -204,7 +208,8 @@ muzzle+=mirror('whiskerPuff',E(331,546,58,47,'@muzzle')+S('M301 566 Q311 578 329
 muzzle+=P('M346 568 Q362 568 364 561 Q370 567 383 568 Q378 592 364 591 Q351 590 346 568','#74405a')+P('M350 577 Q364 569 378 577 Q363 601 350 577','#f38e9c')+S('M355 578 Q360 575 365 576','#ffcebf',2,.99);
 muzzle+=S('M364 544 L364 559 C359 572 342 572 335 562 M364 559 C370 572 387 572 393 562','#62384e',3.4,.98)+S('M349 594 Q364 599 377 594','#fffef7',2.6,.95);
 const nose='M346 531 C349 523 377 523 382 530 Q385 537 371 547 Q364 553 357 547 Q343 538 346 531Z';
-muzzle+=blur(T('translate(0 4)',P(nose,'#9a5972',.53)),2)+P(nose,'@truffle')+S(nose,'#94506c',1.35,.84)+P('M348 535 Q355 532 358 543 Q355 539 352 540Z M380 535 Q373 532 370 543 Q374 539 376 540Z','#8d425e',.87)+E(358,530,6,2.4,'#fff2e8',.89)+C(368,530,1.6,'#fff3ea',.8);
+const noseArt=blur(T('translate(0 4)',P(nose,'#9a5972',.53)),2)+P(nose,'@truffle')+S(nose,'#94506c',1.35,.84)+P('M348 535 Q355 532 358 543 Q355 539 352 540Z M380 535 Q373 532 370 543 Q374 539 376 540Z','#8d425e',.87)+E(358,530,6,2.4,'#fff2e8',.89)+C(368,530,1.6,'#fff3ea',.8);
+muzzle+=noseArt;
 face+=G(muzzle,'id="muzzleAndSmile"');
 // Closed-eye state, kept as its own vector layer so the runtime can swap it in
 // for quick petting (and later blinks) without repainting the face.
@@ -231,6 +236,52 @@ function closedEye(){
 }
 const closedEyesArt=T('translate(253 459)',closedEye())+T('translate(475 459) scale(-1 1)',closedEye());
 const closedEyesLayer=layerHidden('closed-eyes',closedEyesArt);
+
+// Pout is a complete face replacement, aligned with the open and closed layers.
+// Reuse the two painted irises without advancing the coat's brushwork seed.
+L('poutSclera','c2a1b9 fff3ef fffbf5');
+R('poutBlush','ef899e/.76 f6a0ab/.51 ffb9b9/0',.43,.42,.57);
+R('poutCheekLight','fffefa/.95 fff9f0/.74 fff7f0/0',.45,.39,.55);
+const poutAperture='M-56 -4 C-44 -29 -22 -38 2 -34 C28 -30 42 -10 57 12 C49 14 46 20 41 25 C11 48 -35 43 -51 11 Q-54 4 -56 -4Z';
+mask('poutAperture',poutAperture);
+function poutEye(iris,look){
+ const upperLid='M-58 0 C-48 -28 -23 -39 3 -34 C28 -30 42 -11 57 12';
+ let art=E(-1,5,77,59,'@ao',.24);
+ art+=blur(S(upperLid,'#bc7591',9,.32),4)+P(poutAperture,'@poutSclera');
+ art+=clip('poutAperture',T(`translate(${look} 0) scale(.94 .75)`,iris));
+ art+=S('M-54 0 C-43 42 9 55 41 25 Q50 15 57 12','#8d577c',2.25,.89);
+ art+=S('M-30 33 Q-10 44 15 37','#fff6f5',2.4,.86);
+ art+=P('M-56 3 Q-60 0 -66 -5 Q-58 -5 -55 -12 Q-65 -14 -70 -24 Q-60 -18 -51 -23 Q-58 -25 -60 -34 Q-53 -28 -46 -29 C-29 -47 -10 -47 7 -42 C28 -36 46 -14 58 12 C44 -7 25 -23 3 -28 C-26 -36 -46 -23 -56 3Z','@lashes');
+ art+=P('M40 27 Q50 14 53 8 L58 12 Q52 15 40 27Z','#c88b9c',.89)+C(50,16,1.8,'#fff4ee',.88);
+ art+=S('M-42 -38 Q-21 -52 1 -48','#bb859f',2.1,.72);
+ // Inner brow settles towards the nose. Its rounded end keeps the frown gentle.
+ art+=P('M-42 -65 C-25 -76 1 -72 23 -60 Q29 -56 25 -54 C5 -57 -15 -68 -42 -63 Q-44 -63 -42 -65Z','#886387',.88);
+ return art;
+}
+function poutCheek(){
+ let art=E(217,546,89,57,'@rose',.48)+E(229,542,71,52,'@poutBlush');
+ art+=E(246,574,66,27,'@ao',.15)+E(236,536,55,36,'@poutCheekLight',.76);
+ art+=E(228,542,46,28,'@poutBlush',.74);
+ art+=S('M206 550 l6 -10 M221 554 l7 -12 M237 553 l6 -9','#c8748b',2.9,.52);
+ art+=E(198,528,5,2.7,'#fff4ed',.84)+C(210,524,2,'#fff8ef',.84);
+ return art;
+}
+let poutMuzzle=E(364,580,84,31,'@ao',.3)+E(364,573,58,34,'@muzzle',.92);
+const poutWhiskerPad=E(326,548,56,42,'@poutCheekLight',.93)
+ +S('M304 570 Q313 577 326 576','#d9aaba',1.9,.65)
+ +C(319,546,1.9,'#b47f8e',.75)+C(308,552,1.65,'#b47f8e',.63)+C(322,555,1.45,'#b47f8e',.72)
+ +S('M306 548 Q267 526 204 528 M300 558 Q253 553 209 570','#fffdf6',1.45,.82);
+poutMuzzle+=poutWhiskerPad+T('translate(728 0) scale(-1 1)',poutWhiskerPad);
+poutMuzzle+=E(364,578,29,11,'@poutBlush',.59);
+poutMuzzle+=S('M364 544 Q365 551 362 557','#8a4f69',2.7,.88);
+poutMuzzle+=P('M343 570 C349 568 353 559 361 560 C367 561 369 565 374 563 Q380 560 386 568 C378 567 376 572 371 572 C366 573 360 567 356 568 Q349 573 343 570Z','#68374f');
+poutMuzzle+=S('M355 577 Q362 580 370 578','#fffaf5',2.6,.91);
+poutMuzzle+=noseArt;
+const poutCheekArt=poutCheek();
+const poutArt=poutCheekArt+T('translate(728 0) scale(-1 1)',poutCheekArt)
+ +T('translate(253 463) rotate(2)',poutEye(irisLeft,5))
+ +T('translate(475 460) scale(-1 1) rotate(-2)',poutEye(irisRight,-5))+poutMuzzle;
+const poutLayer=layerHidden('face-pout',poutArt);
 // The off-centre curl grows from the same part as the two swept bangs.
 // Keep the guide counts stable so the fringe and resting pose are unchanged.
 R('curlLight','fffefa fffdf6 f7f1fb e3d9f0 c4b2dc',.48,.27,.73);
@@ -344,7 +395,7 @@ const draw=hair=>`<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http:/
 <title>Mera | Pearl-white blob form</title>
 <desc>Front-facing seated creature with fox ears, violet irises, a feathered chest ruff and a plumed tail. Iris, paw and resting pose studies.</desc>
 <defs>${defs}</defs>
-${layer('background',bg)}${layer('ground-shadow',ground)}${layer('tail',tail)}${layer('haunches',hips)}${layer('ears',ears)}${layer('body',body)}${layer('chest-ruff',bib)}${layer('limbs',feet)}${layer('face',face)}${closedEyesLayer}${layer('ahoge',hair)}${layer('layout',sheet)}</svg>\n`;
+${layer('background',bg)}${layer('ground-shadow',ground)}${layer('tail',tail)}${layer('haunches',hips)}${layer('ears',ears)}${layer('body',body)}${layer('chest-ruff',bib)}${layer('limbs',feet)}${layer('face',face)}${closedEyesLayer}${poutLayer}${layer('ahoge',hair)}${layer('layout',sheet)}</svg>\n`;
 const svg=draw(crown);
 writeFileSync(output,svg);
 console.log('Mera SVG:', Buffer.byteLength(svg),'bytes');

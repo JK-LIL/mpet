@@ -42,7 +42,7 @@ export const DEFAULTS = {
 
   // ---- 性格反应 ----
   earFold: 1, // 摸头/摸耳时耳朵下压的幅度（0 = 不下压，1 = 标准，1.5 = 完全贴下去）
-  tailPet: 1, // 摸尾巴的专属反应强度（卷尾/摇摆/爱心）
+  tailPet: 1, // 摸尾巴的专属反应强度（躲开与微恼）
   fastPet: 1, // 快速抚摸的特化反应强度（伸脖子 + 闭眼）
 };
 
@@ -108,6 +108,7 @@ export const MESH_CELL = {
   face: 34,
   'eyes-open': 28,
   'eyes-closed': 28,
+  'face-pout': 34,
   'hair-wings': 44,
   'hair-locks': 40,
   ears: 50,

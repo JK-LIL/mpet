@@ -4,30 +4,13 @@
 重点是**可以用手指在脑袋、耳朵、尾巴上滑动、按下去、拖着走、松手回弹**，
 并且被摸的时候会有属于 Mera 的性格反应。
 
-设计母版仍然是 `design/hd/mera-hd.svg`（矢量），Lab 里跑的是从它导出的部件位图；
-改了母版重新导出即可，位置、配色、毛发细节都不用重画。当前母版是 **r7**（默认睁眼；
-新增了一个隐藏的 `closed-eyes` 矢量层和两只眼睛的具名组）。
+设计母版为 [r8](../design/hd/mera-hd.svg)，默认睁眼。运行时使用 14 个部件，包含 13 个软体和 1 个静态阴影。
 
-当前是 **13 个独立部件**（12 个软体 + 1 个静态阴影）：眼/口/腮红拆开、
-睁眼与闭眼拆成两件，耳朵下压和尾巴特化、快速抚摸时的伸脖子 + 闭眼都已接入。
+## 摸摸尾巴
 
----
-
-## 2026-12-15 这轮新增
-
-1. **斜向网格修复**：优先使用 WebGL2 网格渲染，整张部件网格一次光栅化，
-   共享边只画一次，不再有 Canvas 2D 逐三角形裁剪的接缝/重复合成。
-   Canvas2D 保留为退路（`?renderer=canvas` 可强制对比）。
-2. **摸头 / 摸耳时耳朵下压**：以耳根为轴转动左右耳，摸哪只耳朵那侧下压更多；
-   松手后回弹。面板可调「耳朵下压」。
-3. **摸尾巴特化**：命中检测识别尾巴；摸尾巴时尾巴快速摇摆 + 绕着手指卷，
-   Mera 会偏头看向尾巴、耳朵竖起轻颤，并冒出粉/紫爱心。
-4. **快速抚摸伸脖子 + 闭眼**：在头/耳上以 > 500 CSS px/s 持续约 0.1 秒触发；
-   头向上/向手的方向抬起约 27px（拉开颈部），眼睛压成缝后换成闭眼线稿。
-5. **眼睛拆分**：`face` 只留腮红和口鼻，新增 `eyes-open` / `eyes-closed`；
-   闭眼来自矢量母版的 `closed-eyes` 隐藏层（r7），可以继续复用于眨眼。
-
----
+- **轻摸**。碰一下粉色尾尖或尾巴中段，Mera 会把尾巴躲开，偏头看一眼。手指离开后，尾巴慢慢回到原位。
+- **追着蹭**。用同一根手指追着尾巴快速来回蹭几下，她会露出气鼓鼓的表情。停手后会消气。按住不动、慢慢顺毛或单向划过，都不应让她生气。
+- 在面板里把「尾巴反应」调到 0，可以关闭这组反应。摸头、摸耳朵和快速抚摸时的抬头闭眼仍可单独使用。
 
 ## 怎么跑
 
@@ -74,7 +57,7 @@ lab/
     warp.js             三角网格贴图变形（Canvas 2D 退路）
     reactions.js        被摸之后的性格反应（头发/耳朵/尾巴/呆毛）
     main.js             主循环、输入、命中检测、UI、调试探针
-  assets/parts/         导出产物（13 个部件 SVG + parts.json）
+  assets/parts/         导出产物（14 个部件 SVG + parts.json）
   dev-zoom.html         局部放大镜（看细节用）
   dev-stack.html        纯 <img> 叠图（回归检查：导出是否还拼得回去）
   dev-mobile.html       手机视口预览（390×844 两个 iframe）
@@ -96,7 +79,7 @@ tools/swiftshader-proot.c    Android PRoot 的 SwiftShader mmap 兼容库源码
 | 部件 | 来源 | 运动方式 |
 |---|---|---|
 | `shadow` | ground-shadow 图层 | 静态 |
-| `tail` | tail 图层 | 链式摆动；摸尾巴时额外卷动、加速摇 |
+| `tail` | tail 图层 | 尾根跟随身体，触碰时尾巴向远离手指的方向躲开 |
 | `haunches` | haunches 图层 | 跟随身体 |
 | `ears` | ears 图层 | 一张纹理 + 两个耳根轴；左右各自下压、跟随头 |
 | `body` | body 图层 | **主软体，一切的根**；头区跟随 headPose，其余可被手指按进去/拖走 |
@@ -105,6 +88,7 @@ tools/swiftshader-proot.c    Android PRoot 的 SwiftShader mmap 兼容库源码
 | `face` | face 图层 | 腮红 + 口鼻；高刚度跟随，避免“橡皮脸” |
 | `eyes-open` | face 图层 · `eyeLeft` / `eyeRight` | 睁眼；跟随头，快速抚摸时纵向压扁并淡出 |
 | `eyes-closed` | closed-eyes 隐藏图层 | 闭眼线稿；闭眼时淡入 |
+| `face-pout` | face-pout 隐藏图层 | 微恼时替换平常的口鼻、腮红和双眼，整体跟随头部 |
 | `ahoge` | ahoge 层 · `springCurls` | 呆毛；最软，弹簧摆动 |
 | `hair-wings` | ahoge 层 · `sweptWings` | 两侧长发；跟头走、被手带着走，发梢最活 |
 | `hair-locks` | ahoge 层 · `partedLocks` | 中分空气刘海；比两侧稳一点，发梢滞后 |
@@ -129,7 +113,7 @@ tools/swiftshader-proot.c    Android PRoot 的 SwiftShader mmap 兼容库源码
 - `eyes-closed` 来自 r7 的隐藏矢量层：上挑的松弛眼线、外眼角睫毛、眉形和轻眼窝阴影；
 - 闭合时先用 WebGL 的 `uSquash` 把睁眼绕 `y=459`（跟着头部位移）纵向压成一条缝，
   再用很短的交叉淡入换成闭眼；Canvas2D 退路用同样的 2D 变换；
-- 这轮只把闭眼接在快速抚摸上；睁/闭两件已经拆好，后续可以直接接眨眼。
+- 闭眼目前只用于快速摸头或耳朵；睁/闭两件已经拆好，后续可以直接接眨眼。
 
 ---
 
@@ -143,7 +127,7 @@ tools/swiftshader-proot.c    Android PRoot 的 SwiftShader mmap 兼容库源码
 - 外轮廓用 MSAA，纹理用 mipmap（1.5× 超采样在手机上缩小时不闪）；
 - 透明底由 `premultipliedAlpha` + `ONE, ONE_MINUS_SRC_ALPHA` 合成；
 - 呼吸是顶点着色器里的整体缩放，静止部件画 2 个三角形，形变部件画网格；
-- 指针圈、调试网格、尾巴爱心画在独立的 2D `#overlay` 上，不参与变形；
+- 指针圈和调试网格画在独立的 2D `#overlay` 上，不参与变形；
 - 眼睛开合、眼睛压扁是逐部件 uniform（`uAlpha` / `uSquash`）。
 
 ### 为什么之前碰一下就有斜向网格
@@ -161,8 +145,8 @@ Canvas 2D 退路的 `?grow`、`?static` 仍然保留用于诊断。
 ### 固定叠层
 
 - `#stage` 是内容 canvas（WebGL 或 Canvas2D）
-- `#overlay` 是 2D 覆盖层：指针圈、调试网格、爱心
-- `#panel` / `#hud` / `#hint` 的 `z-index` 高于覆盖层，爱心不会画到 UI 上
+- `#overlay` 是 2D 覆盖层：指针圈、调试网格
+- `#panel` / `#hud` / `#hint` 的 `z-index` 高于覆盖层
 
 ### 无头 WebGL
 
@@ -191,12 +175,11 @@ Canvas 2D 退路的 `?grow`、`?static` 仍然保留用于诊断。
 - **命中检测**：部件加载时生成 ~220px 的 alpha 掩码。按下时从上到下检查可见部件的
   颜料（并反推网格位移），得到 `head / ear-left / ear-right / tail / body / paw / none`；
   指针中心没压到颜料时再向外补一圈 18px，避免快速掠过的笔画从毛尖边缘掉触。
-- **性格状态机**：`mood.fast` / `mood.eyes` / `mood.tail` / `mood.earL` / `mood.earR`
+- **性格状态机**：`mood.fast` / `mood.eyes` / `mood.tail` / `mood.pout` / `mood.earL` / `mood.earR`
   由速度、部位、触摸状态驱动；面板上的 `earFold` / `tailPet` / `fastPet` 在应用时乘入。
-- **摸尾巴**：`reactions.js` 把尾巴的摆动加快，并在触点附近加切向旋流 + 朝手指的收拢；
-  同时头偏向尾巴、耳朵轻微竖起抖动、生成爱心粒子。粒子大小和漂移按 `cam.dpr / cam.s`
-  换算成固定屏幕尺寸。
-- **快速抚摸**：屏幕 CSS 速度阈值 **500 px/s**，连续约 0.1 秒触发；速度来自
+- **摸尾巴**。尾巴的躲避与微恼分开判断。触碰就会躲开，追着尾巴快速往返才会触发表情。
+  进入微恼状态时用 `face-pout` 替换 `face`、`eyes-open` 与 `eyes-closed`，避免新旧表情重叠。
+- **快速抚摸**。头部和耳朵的屏幕速度超过 **500 CSS px/s** 时开始响应，连续约 0.1 秒后启动保持。速度来自
   `pointermove` 事件时间戳（不依赖帧率），帧间位移作为探针/掉帧时的补充。
   速度停止后事件速度在 300ms 内衰减；触发后 `fastHold` 保留 0.5 秒，避免每两下之间闪回。
   触发时 `headPose.y` 目标最大 -27px、`headPose.x` 再向手靠 5px；停手后弹簧回弹。
@@ -254,7 +237,9 @@ Canvas 2D 退路的 `?grow`、`?static` 仍然保留用于诊断。
 | `?probe=sweep&steps=90` | 轻按 + 快速来回抚过（会触发快速抚摸） |
 | `?probe=auto&steps=120` | 自动慢速摸头（耳朵下压、不闭眼） |
 | `?probe=ear&steps=90` | 慢慢摸左耳，验证单侧下压 |
-| `?probe=tail&steps=100` | 顺着尾巴往上摸，验证摇尾/卷尾/爱心/耳朵竖直 |
+| `?probe=tail&steps=100` | 轻触尾巴，验证主动躲避且仍保持笑脸 |
+| `?probe=rub&steps=100` | 快速来回蹭尾巴，验证微恼表情 |
+| `?probe=rub&steps=100&release=120` | 追蹭后松手 2 秒，确认尾巴回位、笑脸恢复 |
 | `?probe=fast&steps=90` | 在头顶快速来回，验证伸脖子 + 闭眼 |
 | `?renderer=canvas` | 强制 Canvas2D 退路 |
 | `?px=364&py=480` | 指定探针的触点（世界坐标） |
@@ -266,7 +251,7 @@ Canvas 2D 退路的 `?grow`、`?static` 仍然保留用于诊断。
 | `?info=1` | HUD 打印每个部件的最大形变、zone、mood、render 时间 |
 | `?debug=1` | 把 `scene / P / pointer / mood / simulate / glRenderer / hitTestAt` 等挂到 `window.__mera` |
 
-### 当前实测
+### r7 历史基准
 
 无头 Chromium 153 + SwiftShader（软件渲染，1280×900；只作相对参考）：
 
@@ -286,17 +271,21 @@ VERIFY 身体按压 11.8px（全部最大 95.9px，含耳朵下压）
 - 摸头（`auto`，慢速）：`ears` 最大位移约 61px，眼睛保持睁开；
 - 摸耳（`ear`）：`earL≈0.97 / earR≈0.30`，`ears` 最大位移约 150px；
 - 快速抚摸（`fast`）：`headPose.y = -27px`，`eyes = 1.00`，`ears` 约 1.01；
-- 摸尾巴（`tail`）：尾巴最大位移约 20px、画面里同时有 5 个爱心、耳朵 `-0.09`（轻微竖起）；
 - 直接触发 `glRenderer` 连续 10 秒：`isContextLost() === false`，无 pageerror。
 
 ---
+
+## 交互截图
+
+轻触尾巴和快速追蹭两张截图来自 r8，其他截图保留自 r7。
 
 ![静止（WebGL2，无接缝）](shots/01-idle.png)
 ![按住头顶：耳朵下压、头沉下去](shots/02-press.png)
 ![竖屏](shots/03-mobile.png)
 ![摸左耳：只有该侧大幅下压](shots/04-ear.png)
-![摸尾巴：摇尾、偏头、竖耳、爱心](shots/05-tail.png)
+![轻触后躲开尾巴](shots/05-tail.png)
 ![快速抚摸：抬头伸脖子、闭眼](shots/06-fast.png)
+![追着尾巴反复蹭后，Mera 气鼓鼓的表情](shots/07-rub.png)
 
 ---
 
@@ -310,8 +299,6 @@ VERIFY 身体按压 11.8px（全部最大 95.9px，含耳朵下压）
   “伸脖子”是 2D 头部抬起 + 颈部网格拉伸，没有独立的脖子骨骼/侧面视图。
 - 耳朵下压是在单张 `ears` 网格上按左右半边做目标旋转；如果以后要耳朵根部单独建模，
   可以再拆成左右两件。
-- 尾巴特化是尾巴网格的旋流/摇摆 + 头/耳/爱心组合反应；不是逐根毛发或尾巴抓取 IK。
-- 爱心是 overlay 上的 2D 粒子，不参与物理；快速连续抚摸时最多同时 28 个。
 - 摄像机仍是 contain 适配；竖屏手机上角色偏小，要另做竖构图。
 - 手摸目前是单指；多指/双手同时摸需要把 `pointer` 改成数组。
 - 无头 WebGL 的 `LD_PRELOAD` shim 只适用于当前 Android PRoot + arm64 glibc 环境；
