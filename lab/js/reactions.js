@@ -146,6 +146,29 @@ function tailSamples(item) {
   return points;
 }
 
+// 用候选姿态的网格反查命中掩码，与画面上的尾巴命中规则一致。
+function coversTail(mesh, vertices, part, x, y) {
+  const {bounds: b, hit: h} = part;
+  for (const {a, b: j, c} of mesh.triangles) {
+    const p = vertices[a], q = vertices[j], r = vertices[c];
+    if (x < Math.min(p.x, q.x, r.x) || x > Math.max(p.x, q.x, r.x) ||
+        y < Math.min(p.y, q.y, r.y) || y > Math.max(p.y, q.y, r.y)) continue;
+    const ux = q.x - p.x, uy = q.y - p.y;
+    const vx = r.x - p.x, vy = r.y - p.y;
+    const det = ux * vy - uy * vx;
+    if (Math.abs(det) < 1e-6) continue;
+    const s = ((x - p.x) * vy - (y - p.y) * vx) / det;
+    const t = (ux * (y - p.y) - uy * (x - p.x)) / det;
+    if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
+    const pa = mesh.parts[a], pb = mesh.parts[j], pc = mesh.parts[c];
+    const fx = (pa.ox + s * (pb.ox - pa.ox) + t * (pc.ox - pa.ox) - b.x) / b.w * (h.w - 1);
+    const fy = (pa.oy + s * (pb.oy - pa.oy) + t * (pc.oy - pa.oy) - b.y) / b.h * (h.h - 1);
+    if (fx >= 0 && fy >= 0 && fx <= h.w - 1 && fy <= h.h - 1 &&
+        h.data[Math.round(fy) * h.w + Math.round(fx)] > 24) return true;
+  }
+  return false;
+}
+
 /** 弯曲单独加到 Verlet 的两个位置，物理步前移除。 */
 export class TailDodge {
   constructor() {
@@ -166,7 +189,8 @@ export class TailDodge {
     this.cooldown = this.quiet = 0;
     this.planAt = null;
     this.wasContact = this.needsDodge = this.pausedForChase = false;
-    this.poseHold = 0;
+    this.poseHold = this.stillTime = 0;
+    this.canCorrect = false;
   }
 
   clear(mesh) {
@@ -209,24 +233,30 @@ export class TailDodge {
         if (insideTailView(x, y, view) && !options.occluded(x, y)) visible++;
       }
     }
-    return {gap: Math.sqrt(gap), future: Math.sqrt(future), overflow, visible};
+    const covered = options.clearPart && coversTail(mesh, vertices, options.clearPart, pointer.x, pointer.y);
+    return {gap: Math.sqrt(gap), future: Math.sqrt(future), overflow, visible, covered};
   }
 
-  plan(mesh, pointer, ahead, view, scale, radius, danger, occluded) {
-    const options = {occluded};
+  plan(mesh, pointer, ahead, view, scale, radius, danger, occluded, clearPart) {
+    const options = {occluded, clearPart};
     const choices = [this.target, this.current].filter((pose) => pose !== REST_TAIL);
     for (const pose of DODGE_POSES) {
       choices.push(mixTail(REST_TAIL, {...pose, root: pose.root ?? 0}, scale));
+    }
+    if (clearPart) {
+      // 标准姿态都可能盖住同一片尾羽，停稳后允许再向下收一截。
+      choices.push(mixTail(REST_TAIL, {angle: -0.72, down: 195, root: 0}, scale));
     }
     const rootDistance = Math.hypot(pointer.x - 485, pointer.y - 735);
     if (rootDistance < 230) {
       const sign = pointer.y < 743 ? 1 : -1;
       choices.push({angle: -0.24 * scale, down: 25 * sign * scale, root: 48 * sign * scale});
     }
-    let best = this.target;
+    let best = clearPart ? null : this.target;
     let bestScore = -Infinity;
     for (const pose of choices) {
       const end = this.measure(mesh, pose, pointer, ahead, view, options);
+      if (clearPart && (end.covered || end.gap < radius * 0.28)) continue;
       const half = this.measure(mesh, mixTail(this.current, pose, 0.52), pointer, ahead, view);
       const early = this.measure(mesh, mixTail(this.current, pose, 0.24), pointer, ahead, view);
       const startOverlap = Math.max(0, radius - danger);
@@ -253,7 +283,8 @@ export class TailDodge {
       this.target = REST_TAIL;
       this.alert = this.quiet = this.cooldown = 0;
       this.wasContact = this.needsDodge = this.pausedForChase = false;
-      this.poseHold = 0;
+      this.poseHold = this.stillTime = 0;
+      this.canCorrect = false;
       this.previous = this.lastContact = this.planAt = null;
       return 0;
     }
@@ -269,7 +300,8 @@ export class TailDodge {
       this.previous = this.lastContact = this.planAt = null;
       this.vx = this.vy = this.alert = this.quiet = this.cooldown = 0;
       this.wasContact = this.needsDodge = this.pausedForChase = false;
-      this.poseHold = 0;
+      this.poseHold = this.stillTime = 0;
+      this.canCorrect = false;
       return 0;
     }
     const css = view.worldPerCss ?? 1.8;
@@ -309,6 +341,8 @@ export class TailDodge {
       if (contact || near.gap < radius * 0.76 || near.future < radius * 0.68) {
         if (this.poseHold > 0) return this.alert;
         this.target = this.plan(item.mesh, pointer, ahead, view, scope, radius, near.gap, occludedAt);
+        this.canCorrect = this.planAt !== null && (moved || this.canCorrect);
+        this.stillTime = 0;
         this.planAt = this.previous;
         this.poseHold = 0.24;
         this.pausedForChase = false;
@@ -327,6 +361,25 @@ export class TailDodge {
         }
       }
       this.needsDodge = false;
+    }
+    const settled = Math.abs(this.current.angle - this.target.angle) < 0.02 &&
+      Math.abs(this.current.down - this.target.down) < 4 && Math.abs(this.current.root - this.target.root) < 4;
+    if (this.canCorrect && this.poseHold <= 0 && settled && contact && !moved &&
+        Math.hypot(this.vx, this.vy) / css < 20 && isVisible?.(pointer.x, pointer.y)) {
+      this.stillTime += dt;
+      // 连续折返时仍保留追蹭窗口；停住仍压着尾羽才换姿一次。
+      if (this.stillTime >= 0.16) {
+        this.canCorrect = false;
+        const near = this.measure(item.mesh, this.current, pointer, pointer, view, {current: true});
+        const escape = this.plan(item.mesh, pointer, pointer, view, scope, radius, near.gap, occludedAt, item.part);
+        if (escape) {
+          this.target = escape;
+          this.planAt = this.previous;
+          this.poseHold = 0.24;
+        }
+      }
+    } else {
+      this.stillTime = 0;
     }
     this.alert = this.target !== REST_TAIL || this.amount > 0.025 ? 1 : 0;
     return this.alert;

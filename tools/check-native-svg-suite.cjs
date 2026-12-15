@@ -294,7 +294,12 @@ async function mobileCases(context, url, folder, check, open, makeInput) {
     const second = await pick([790, 560]);
     assert(second && Math.hypot(second[0] - first[0], second[1] - first[1]) > 10, JSON.stringify({ first, second }));
     await input.move(second);
-    await page.waitForTimeout(900);
+    // 二次躲避可能在第一次停稳后继续收尾。先验证指尖已脱离，再测静止漂移。
+    await page.waitForFunction(() => {
+      const m = window.__mera;
+      return m.pointer.active && !m.tailDodge.pausedForChase &&
+        m.hitTestAt(m.pointer.x, m.pointer.y)?.id !== 'tail';
+    }, null, { timeout: 4000 });
     await waitForTailPose(page);
     const caught = await geometry(page, ['tail'], true);
     await page.waitForTimeout(350);
