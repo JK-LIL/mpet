@@ -1,137 +1,208 @@
-/**
- * loader.js —— 加载部件并光栅化
- *
- * 部件 SVG 是设计稿切线导出的（tools/export-parts.mjs）。
- * 这里把每个部件画进一张离屏 canvas，然后**按 alpha 通道自动裁出有效区域**，
- * 这样既省显存，也顺手得到部件的精确包围盒（不需要手写坐标）。
- */
+/** 在线与离线共用的 SVG 部件加载器。命中掩码由构建阶段生成。 */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+const URL_REF = /url\(\s*(['"]?)#([^\s)'\"]+)\1\s*\)/g;
+let loadSerial = 0;
 
-const W = 1280;
-const H = 900;
-/** 光栅化倍率：比世界坐标大一点，放大显示时才不糊（1.5 约等于 1.5× 超采样） */
-const RS = 1.5;
-
-function getSync(url) {
-  const x = new XMLHttpRequest();
-  x.open('GET', url, false);
-  x.send(null);
-  if (x.status !== 200) throw new Error('HTTP ' + x.status + ' ' + url);
-  return x.responseText;
+function svgElement(name) {
+  return document.createElementNS(SVG_NS, name);
 }
 
-/**
- * 关键细节：图片必须在 window load 之前插进 DOM，
- * 否则无头浏览器截图会在图片解码完成之前就把画面截走。
- */
-const stage = document.createElement('div');
-stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:1280px;height:900px;overflow:hidden';
-document.documentElement.appendChild(stage);
+async function readAsset(base, file) {
+  const path = `${base.replace(/\/$/, '')}/${file}`;
+  const embedded = document.getElementById('mera-assets');
+  if (embedded) {
+    embedded.assetMap ??= JSON.parse(embedded.textContent);
+    if (!Object.hasOwn(embedded.assetMap, path)) throw new Error(`缺少离线资源 ${path}`);
+    return embedded.assetMap[path];
+  }
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${path}`);
+  return response.text();
+}
 
-function loadImage(url) {
-  const img = new Image();
-  img.decoding = 'sync';
-  const p = new Promise((resolve, reject) => {
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('图片加载失败: ' + url));
+function decodeHit(id, metadata) {
+  const {bounds, hit} = metadata ?? {};
+  if (!bounds || !['x', 'y', 'w', 'h'].every(key => Number.isFinite(bounds[key])) || bounds.w <= 0 || bounds.h <= 0 || !hit) {
+    throw new Error(`部件 ${id} 缺少有效命中数据`);
+  }
+  const {w, h, data} = hit;
+  const invalid = () => new Error(`部件 ${id} 的命中编码无效`);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > 220 || h > 220) throw invalid();
+  if (Array.isArray(data)) {
+    if (data.length !== w * h || data.some(value => !Number.isInteger(value) || value < 0 || value > 255)) throw invalid();
+    return {bounds, hit: {w, h, data: Uint8Array.from(data)}};
+  }
+  if (typeof data !== 'string') throw invalid();
+  const packed = atob(data);
+  const alpha = new Uint8Array(w * h);
+  let i = 0;
+  for (let y = 0; y < h; y++) {
+    if (i >= packed.length) throw invalid();
+    const count = packed.charCodeAt(i++);
+    if (i + count * 3 > packed.length) throw invalid();
+    let lastEnd = 0;
+    for (let n = 0; n < count; n++) {
+      const x = packed.charCodeAt(i++);
+      const length = packed.charCodeAt(i++);
+      const value = packed.charCodeAt(i++);
+      if (x < lastEnd || length === 0 || x + length > w || (value !== 25 && value !== 32)) throw invalid();
+      lastEnd = x + length;
+      alpha.fill(value, y * w + x, y * w + lastEnd);
+    }
+  }
+  if (i !== packed.length) throw invalid();
+  return {bounds, hit: {w, h, data: alpha}};
+}
+
+function href(element) {
+  return element.getAttribute('href') ?? element.getAttributeNS(XLINK_NS, 'href');
+}
+
+function walk(root, visit) {
+  visit(root);
+  for (const child of root.querySelectorAll('*')) visit(child);
+}
+
+/** 处理绘制属性、style 属性和继承的 gradient href。 */
+function mapRefs(root, resolve) {
+  walk(root, element => {
+    for (const attr of element.attributes) {
+      const value = attr.value;
+      const next = attr.localName === 'href' && value.startsWith('#')
+        ? `#${resolve(value.slice(1))}`
+        : value.replace(URL_REF, (_, quote, id) => `url(${quote}#${resolve(id)}${quote})`);
+      if (next !== value) attr.value = next;
+    }
   });
-  img.src = url;
-  stage.appendChild(img);
-  return p;
 }
 
-/** 找出 canvas 里非透明像素的包围盒 */
-function alphaBounds(canvas) {
-  const ctx = canvas.getContext('2d', {willReadFrequently: true});
-  const {width, height} = canvas;
-  const data = ctx.getImageData(0, 0, width, height).data;
-  let x0 = width;
-  let y0 = height;
-  let x1 = -1;
-  let y1 = -1;
-  for (let y = 0; y < height; y++) {
-    const row = y * width * 4;
-    for (let x = 0; x < width; x++) {
-      if (data[row + x * 4 + 3] > 2) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
+function indexIds(root, index) {
+  walk(root, element => {
+    if (element.id) index.set(element.id, element);
+  });
+}
+
+function renameIds(root, rename) {
+  const names = new Map();
+  walk(root, element => {
+    if (!element.id) return;
+    const original = element.id;
+    const next = rename(original);
+    element.setAttribute('data-source-id', element.getAttribute('data-source-id') ?? original);
+    names.set(original, next);
+    element.id = next;
+  });
+  mapRefs(root, id => names.get(id) ?? id);
+}
+
+function createUseExpander(originals, partId) {
+  let instance = 0;
+  function expand(root, ancestors = []) {
+    if (root.localName !== 'use') {
+      for (const child of Array.from(root.children)) expand(child, ancestors);
+      return root;
+    }
+    const ref = href(root);
+    const id = ref?.startsWith('#') ? ref.slice(1) : null;
+    if (!id || !originals.has(id) || ancestors.includes(id)) throw new Error(`部件 ${partId} 的 use 引用无效（${ref}）`);
+    const wrapper = svgElement('g');
+    for (const attr of root.attributes) {
+      if (!['x', 'y', 'width', 'height', 'href'].includes(attr.localName)) {
+        wrapper.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
       }
     }
-  }
-  if (x1 < 0) return null;
-  return {x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1};
-}
-
-
-/**
- * 低分辨率 alpha 掩码：只用于判断手指压在哪块颜料上。
- * 全尺寸每帧逐部件 getImageData 太贵，裁到 220px 左右足够区分耳朵、尾巴和身体。
- */
-function buildHitMask(crop) {
-  const scale = Math.min(1, 220 / Math.max(crop.width, crop.height));
-  const w = Math.max(1, Math.round(crop.width * scale));
-  const h = Math.max(1, Math.round(crop.height * scale));
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const cx = c.getContext('2d', {willReadFrequently: true});
-  cx.imageSmoothingEnabled = true;
-  cx.imageSmoothingQuality = 'high';
-  cx.drawImage(crop, 0, 0, w, h);
-  const data = cx.getImageData(0, 0, w, h).data;
-  const alpha = new Uint8Array(w * h);
-  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
-  return {w, h, data: alpha};
-}
-
-/**
- * @param {string} base 部件目录
- * @returns {Promise<Array>} [{id, kind, canvas, offset:{x,y}, bounds:{x,y,w,h}}]
- */
-export async function loadParts(base = 'assets/parts') {
-  const manifest = JSON.parse(getSync(`${base}/parts.json`));
-  // 先把所有图片请求发出去（同步建好元素），再等它们解码
-  const imgs = manifest.parts.map((p) => loadImage(`${base}/${p.file}`));
-  const out = [];
-
-  for (let pi = 0; pi < manifest.parts.length; pi++) {
-    const p = manifest.parts[pi];
-    const img = await imgs[pi];
-
-    // 先整张画到临时 canvas（部件坐标系 = 设计稿坐标系）
-    const full = document.createElement('canvas');
-    full.width = Math.round(W * RS);
-    full.height = Math.round(H * RS);
-    const fctx = full.getContext('2d');
-    fctx.imageSmoothingQuality = 'high';
-    fctx.drawImage(img, 0, 0, full.width, full.height);
-
-    const b = alphaBounds(full);
-    if (!b) {
-      console.warn(`[loader] ${p.id} 是空的，跳过`);
-      continue;
+    const x = root.x.baseVal.value;
+    const y = root.y.baseVal.value;
+    const translated = x || y ? svgElement('g') : wrapper;
+    if (translated !== wrapper) {
+      translated.setAttribute('transform', `translate(${x} ${y})`);
+      wrapper.append(translated);
     }
+    const clone = document.importNode(originals.get(id), true);
+    translated.append(clone);
+    const expanded = expand(clone, [...ancestors, id]);
+    // Each instance owns its IDs and internal references. The outer use transform stays on the wrapper.
+    const serial = ++instance;
+    renameIds(expanded, name => `use${serial}-${name}`);
+    root.replaceWith(wrapper);
+    return wrapper;
+  }
+  return expand;
+}
 
-    // 再裁出有效区域，省显存也省变形开销
-    const crop = document.createElement('canvas');
-    crop.width = b.w;
-    crop.height = b.h;
-    crop.getContext('2d').drawImage(full, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-
-    const worldBounds = {x: b.x / RS, y: b.y / RS, w: b.w / RS, h: b.h / RS};
-    out.push({
-      id: p.id,
-      kind: p.kind,
-      canvas: crop,
-      hit: buildHitMask(crop),
-      pr: RS, // 位图像素 / 世界单位
-      offset: {x: worldBounds.x, y: worldBounds.y},
-      bounds: worldBounds,
-    });
+function preparePart(entry, text, metadata, prefix) {
+  const root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+  if (root.namespaceURI !== SVG_NS || root.localName !== 'svg') throw new Error(`部件 ${entry.id} 的 SVG 无效`);
+  const {bounds, hit} = decodeHit(entry.id, metadata);
+  const group = svgElement('g');
+  group.setAttribute('data-part', entry.id);
+  for (const name of ['stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'fill', 'fill-rule', 'stroke', 'stroke-width', 'color']) {
+    if (root.hasAttribute(name)) group.setAttribute(name, root.getAttribute(name));
+  }
+  const defs = svgElement('defs');
+  defs.setAttribute('data-part-defs', entry.id);
+  for (const child of root.children) {
+    if (child.localName === 'defs') {
+      for (const def of child.children) defs.append(document.importNode(def, true));
+    } else if (!['title', 'desc', 'metadata'].includes(child.localName)) {
+      group.append(document.importNode(child, true));
+    }
   }
 
-  out.sort((a, b) => manifest.parts.findIndex((p) => p.id === a.id) -
-    manifest.parts.findIndex((p) => p.id === b.id));
-  return out;
+  const originals = new Map();
+  indexIds(root, originals);
+  const expandUses = createUseExpander(originals, entry.id);
+  expandUses(group);
+
+  // 按每个定义的顶层节点保留绘制层引用的传递依赖。
+  const defOwners = new Map();
+  for (const def of defs.children) walk(def, node => { if (node.id) defOwners.set(node.id, def); });
+  const used = new Set();
+  const retained = new Set();
+  function keep(id) {
+    const def = defOwners.get(id);
+    if (def && !used.has(def)) {
+      used.add(def);
+      const expanded = expandUses(def);
+      retained.add(expanded);
+      mapRefs(expanded, keep);
+    }
+    return id;
+  }
+  mapRefs(group, keep);
+  for (const def of Array.from(defs.children)) if (!retained.has(def)) def.remove();
+
+  // 在同一棵临时树上重写组和 defs 的互相引用，然后分别挂载。
+  const fragment = svgElement('g');
+  fragment.append(defs, group);
+  renameIds(fragment, id => `${prefix}${id}`);
+  return {id: entry.id, kind: entry.kind, group, defs, bounds, hit, offset: {x: bounds.x, y: bounds.y}};
+}
+
+/** 按清单层序加载，把部件挂到 <svg id="stage"> 的相机与呼吸层。 */
+export async function loadParts(base = 'assets/parts') {
+  const stage = document.getElementById('stage');
+  if (stage?.namespaceURI !== SVG_NS || stage.localName !== 'svg') throw new Error('找不到 SVG 舞台');
+  const serial = ++loadSerial;
+  const [manifestText, hitText] = await Promise.all([readAsset(base, 'parts.json'), readAsset(base, 'hit.json')]);
+  const manifest = JSON.parse(manifestText);
+  const hit = JSON.parse(hitText);
+  const parts = await Promise.all(manifest.parts.map(async (entry, index) => {
+    const text = await readAsset(base, entry.file);
+    return preparePart(entry, text, hit[entry.id], `mera-${serial}-${index}-${entry.id}-`);
+  }));
+
+  const camera = svgElement('g');
+  camera.setAttribute('data-mera-camera', '');
+  const breath = svgElement('g');
+  breath.setAttribute('data-mera-breath', '');
+  for (const part of parts) {
+    camera.append(part.defs);
+    breath.append(part.group);
+  }
+  camera.append(breath);
+  stage.querySelector(':scope > [data-mera-camera]')?.remove();
+  stage.append(camera);
+  return parts;
 }

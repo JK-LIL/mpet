@@ -2,7 +2,7 @@
 /**
  * export-parts.mjs
  *
- * 把 design/hd/mera-hd.svg（当前采用的设定稿 r9）切成动效运行时用的部件。
+ * 把 design/hd/mera-hd.svg（当前采用的设定稿 r10）切成动效运行时用的部件。
  *
  * 思路：**按元素选取重组**，而不是整份复制再隐藏。
  *  - <defs>（渐变 / 滤镜 / clipPath）整块原样带过去，所以跨元素引用不会断。
@@ -29,7 +29,8 @@
  *   lab/assets/parts/<part>.svg
  *   lab/assets/parts/parts.json
  *
- * 用法：node tools/export-parts.mjs
+ * r10 的 data-expr 表情定位属性原样传递。改母版后重新生成所有触摸轮廓。
+ * 用法：node tools/export-parts.mjs && node tools/export-hit.cjs
  */
 
 import {readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync} from 'node:fs';

@@ -6,13 +6,13 @@ import {DEFAULTS, SCHEMA} from './config.js';
 import {clamp} from './util.js';
 import {loadParts} from './loader.js';
 import {buildScene, sampleDisp} from './scene.js';
-import {drawWarpedPart, drawStatic} from './warp.js';
-import {createGLRenderer} from './gl.js';
+import {createSVGRenderer} from './svg-render.js';
 import {Reactions, TailDodge, TailRub} from './reactions.js';
 
 const W = 1280;
 const H = 900;
 
+const PARAMS_KEY = 'mera-lab-params';
 const P = {...DEFAULTS};
 
 const QS = new URLSearchParams(location.search);
@@ -27,8 +27,6 @@ const DEBUG = {
   hide: QS.get('hide'),       // ?hide=chest-ruff,face —— 验证图层拆分
   px: QS.has('px') ? parseFloat(QS.get('px')) : null,
   py: QS.has('py') ? parseFloat(QS.get('py')) : null,
-  grow: QS.has('grow') ? parseFloat(QS.get('grow')) : 1.005, // Canvas2D 回退时的三角形外扩（WebGL 不用）
-  force2d: QS.get('renderer') === 'canvas', // 强制用 Canvas2D 回退渲染（验证退路 / 对比网格接缝）
 };
 
 const state = {
@@ -64,40 +62,12 @@ const pointer = {
   zone: 'none', // none / head / ear-left / ear-right / tail / body / paw
 };
 
-let canvas = document.getElementById('stage');
+const stage = document.getElementById('stage');
 const overlay = document.getElementById('overlay');
-const octx = overlay.getContext('2d', {alpha: true});
-
-/**
- * 内容渲染：优先 WebGL2。
- *  - WebGL 把每个部件当作一张纹理、整张三角网格一次光栅化，共享边只画一次，
- *    彻底没有 Canvas2D 逐三角形裁剪的斜向接缝/重复合成。
- *  - WebGL2 不可用，或上下文丢失时，退回 Canvas2D（仍可用，只是会有接缝）。
- *  - 指针圈 / 调试网格永远画在 2D overlay 上，不参与变形。
- */
-let glRenderer = null;
-if (!DEBUG.force2d) {
-  try {
-    glRenderer = createGLRenderer(canvas);
-  } catch (err) {
-    console.warn('[lab] WebGL 初始化异常，退回 Canvas 2D：', err);
-  }
-}
-let ctx = null;
-if (!glRenderer) {
-  // 如果 webgl2 上下文已经创建但着色器失败，同一个 canvas 不能再要 2d，
-  // 换一个干净的同 id canvas（此时输入监听还没绑定，不影响后续）。
-  if (!DEBUG.force2d) {
-    const fresh = canvas.cloneNode(false);
-    canvas.replaceWith(fresh);
-    canvas = fresh;
-  }
-  ctx = canvas.getContext('2d', {alpha: true});
-}
-canvas.width = W;
-canvas.height = H;
-overlay.width = W;
-overlay.height = H;
+const overlayWorld = document.getElementById('overlayWorld');
+const meshOverlay = document.getElementById('meshOverlay');
+const pointerRing = document.getElementById('pointerRing');
+const svgRenderer = createSVGRenderer(stage);
 
 /**
  * 摄像机：世界坐标 1280×900，屏幕可以是任意比例。
@@ -109,19 +79,15 @@ const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H, availW: W};
 function fitCamera() {
   if (!scene) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cssW = canvas.clientWidth || W;
-  const cssH = canvas.clientHeight || H;
+  const rect = stage.getBoundingClientRect();
+  const cssW = rect.width || W;
+  const cssH = rect.height || H;
   cam.dpr = dpr;
   cam.cw = Math.round(cssW * dpr);
   cam.ch = Math.round(cssH * dpr);
-  if (canvas.width !== cam.cw || canvas.height !== cam.ch) {
-    canvas.width = cam.cw;
-    canvas.height = cam.ch;
-  }
-  if (overlay.width !== cam.cw || overlay.height !== cam.ch) {
-    overlay.width = cam.cw;
-    overlay.height = cam.ch;
-  }
+  const viewBox = `0 0 ${cam.cw} ${cam.ch}`;
+  if (stage.getAttribute('viewBox') !== viewBox) stage.setAttribute('viewBox', viewBox);
+  if (overlay.getAttribute('viewBox') !== viewBox) overlay.setAttribute('viewBox', viewBox);
 
   // 角色包围盒（各部件 bounds 的并集）
   let x0 = 1e9;
@@ -138,18 +104,43 @@ function fitCamera() {
   const bw = x1 - x0;
   const bh = y1 - y0;
   // 宽屏时右侧有面板，把可用宽度让出来，免得角色被压在面板下面
-  const panel = document.getElementById('panel');
-  const wide = window.innerWidth > 720;
-  const panelW = wide && panel && !panel.classList.contains('closed')
-    ? (panel.offsetWidth + 12) * dpr
+  const panelEl = document.getElementById('panel');
+  const wide = cssW > 720;
+  const panelW = wide && !panelEl.classList.contains('closed')
+    ? (panelEl.offsetWidth + 12) * cam.cw / cssW
     : 0;
 
   const availW = cam.availW = cam.cw - panelW;
-  const pad = 0.94;
-  const s = Math.min(availW / bw, cam.ch / bh) * pad;
+  const s = Math.min(availW / bw, cam.ch / bh) * 0.94;
   cam.s = s;
   cam.tx = (availW - bw * s) / 2 - x0 * s;
   cam.ty = (cam.ch - bh * s) / 2 - y0 * s;
+
+  const zoom = P.viewZoom;
+  if (zoom !== 1) {
+    const face = scene.items.find((it) => it.id === 'face')?.part.bounds;
+    const eyes = scene.items.find((it) => it.id === 'eyes-open')?.part.bounds;
+    const fx = face ? face.x + face.w * 0.5 : x0 + bw * 0.5;
+    const fy = face && eyes ? (eyes.y + face.y + face.h) * 0.5 : y0 + bh * 0.5;
+    const focusX = fx * s + cam.tx;
+    const focusY = fy * s + cam.ty;
+    const reframe = clamp(zoom - 1, 0, 1);
+    const visibleH = !wide && panelEl.classList.contains('sheet')
+      ? (panelEl.getBoundingClientRect().top - rect.top) * cam.ch / cssH
+      : cam.ch;
+    cam.s *= zoom;
+    cam.tx += (1 - zoom) * fx * s + (availW * 0.5 - focusX) * reframe;
+    cam.ty += (1 - zoom) * fy * s + (visibleH * 0.5 - focusY) * reframe;
+  }
+
+  // 窗口变化时把按住的真实触点重新投影，避免凭空产生一次划动。
+  if (pointer.id !== null) {
+    const p = toWorld({clientX: pointer.lastCX, clientY: pointer.lastCY}, rect);
+    if (p) {
+      pointer.x = pointer.px = p.x;
+      pointer.y = pointer.py = p.y;
+    }
+  }
 }
 
 let scene = null;
@@ -395,7 +386,7 @@ function partAlphaAt(part, x, y) {
 
 const EXPRESSION_PARTS = new Set(['face', 'face-pout', 'eyes-open', 'eyes-pout', 'eyes-closed']);
 
-/** 用与两个渲染器一致的三角形，把显示坐标映射回尾巴的 alpha 掩码。 */
+/** 用尾巴物理网格把变形后的坐标映射回原始命中掩码。 */
 function warpedTailAlpha(it, x, y) {
   const {parts, triangles} = it.mesh;
   for (const {a, b, c} of triangles) {
@@ -427,8 +418,8 @@ function hitTestAt(x, y, aboveTail = false) {
   let eyeFx;
   for (let i = scene.items.length - 1; i >= 0; i--) {
     const it = scene.items[i];
-    if (it.visible === false || !it.part?.hit || it.id === 'shadow') continue;
     if (aboveTail && it.id === 'tail') break;
+    if (!isVisible(it) || !it.part?.hit || it.id === 'shadow') continue;
     if (it.id === 'tail' && it.mesh && !DEBUG.static) {
       if (warpedTailAlpha(it, x, y) > 24) return it;
       continue;
@@ -542,7 +533,7 @@ const HEAD_ZONES = new Set(['head', 'ear-left', 'ear-right']);
  *  - 耳朵：头的每个区域都会让两耳往下；单独摸某只耳朵则该侧更多；
  *    摸尾巴时耳朵反而微微竖起（负 fold）。
  */
-function updateMood(dt) {
+function updateMood(dt, expressionDt) {
   const zone = pointer.zone;
   const onHead = pointer.active && HEAD_ZONES.has(zone);
   const sp = mood.speed;
@@ -566,17 +557,46 @@ function updateMood(dt) {
   mood.fast = clamp(mood.fast, 0, 1);
   mood.fastAmt = mood.fast * (P.fastPet ?? 1);
 
+  // 低帧率下按实际经过的时间推进表情，物理步长仍独立限幅。
   const eyeTarget = (P.fastPet ?? 0) > 0 ? smooth((mood.fast - 0.12) / 0.7) : 0;
-  mood.eyes += (eyeTarget - mood.eyes) * Math.min(1, dt * (eyeTarget > mood.eyes ? 16 : 9));
+  mood.eyes += (eyeTarget - mood.eyes) * Math.min(1, expressionDt * (eyeTarget > mood.eyes ? 16 : 9));
   mood.eyes = clamp(mood.eyes, 0, 1);
 
   const tailScale = clamp(P.tailPet ?? 1, 0, 1.5);
   // 在 clear 移除上一帧躲避形变以前，按画面上的尾巴位置跟踪手指。
-  const contact = tailScale > 0 && tailItem?.visible && pointer.active && zone === 'tail';
+  const tailVisible = tailItem && isVisible(tailItem);
+  const contact = tailScale > 0 && tailVisible && pointer.active && zone === 'tail';
   const alert = tailItem ? tailDodge.track(tailItem, pointer, dt, tailViewport(),
-    tailItem.visible ? tailScale : 0, contact, tailContactAt, tailOccludedAt) : 0;
+    tailVisible ? tailScale : 0, contact, tailContactAt, tailOccludedAt) : 0;
   mood.tail += (alert - mood.tail) * (1 - Math.exp(-dt * (alert > mood.tail ? 15 : 7)));
   mood.tailAmt = mood.tail * tailScale;
+  // 表情时钟可以多走几小步，避免掉帧延长眨眼和恢复的时间。
+  const expressionSteps = Math.max(1, Math.ceil(expressionDt / Math.max(dt, 1 / 60)));
+  for (let i = 0; i < expressionSteps; i++) updatePout(expressionDt / expressionSteps, tailScale);
+
+  const speedFrac = clamp(sp / 800, 0, 1);
+  let earL = 0;
+  let earR = 0;
+  if (pointer.active && pointer.press > 0.02) {
+    if (zone === 'ear-left') {
+      earL = 0.95 * pointer.press + 0.15 * speedFrac;
+      earR = 0.30 * pointer.press;
+    } else if (zone === 'ear-right') {
+      earR = 0.95 * pointer.press + 0.15 * speedFrac;
+      earL = 0.30 * pointer.press;
+    } else if (zone === 'head') {
+      earL = earR = 0.70 * pointer.press + 0.18 * speedFrac + 0.15 * smooth(mood.fast);
+    }
+  }
+  if (!onHead) earL = earR = -0.16 * clamp(mood.tailAmt, 0, 1);
+  earL = clamp(earL, -0.3, 1.4);
+  earR = clamp(earR, -0.3, 1.4);
+  const earRate = dt * (Math.abs(earL) + Math.abs(earR) > Math.abs(mood.earL) + Math.abs(mood.earR) ? 10 : 5);
+  mood.earL += (earL - mood.earL) * Math.min(1, earRate);
+  mood.earR += (earR - mood.earR) * Math.min(1, earRate);
+}
+
+function updatePout(dt, tailScale) {
   const poutActive = tailScale > 0 && poutHold > 0;
   const poutDecay = tailScale > 0 ? Math.max(0, dt - poutHold) : dt;
   poutHold = tailScale > 0 ? Math.max(0, poutHold - dt) : 0;
@@ -610,37 +630,18 @@ function updateMood(dt) {
   const faceStep = dt / 0.09;
   mood.poutFace += clamp(faceTarget - mood.poutFace, -faceStep, faceStep);
 
-  const speedFrac = clamp(sp / 800, 0, 1);
-  let earL = 0;
-  let earR = 0;
-  if (pointer.active && pointer.press > 0.02) {
-    if (zone === 'ear-left') {
-      earL = 0.95 * pointer.press + 0.15 * speedFrac;
-      earR = 0.30 * pointer.press;
-    } else if (zone === 'ear-right') {
-      earR = 0.95 * pointer.press + 0.15 * speedFrac;
-      earL = 0.30 * pointer.press;
-    } else if (zone === 'head') {
-      earL = earR = 0.70 * pointer.press + 0.18 * speedFrac + 0.15 * smooth(mood.fast);
-    }
-  }
-  if (!onHead) earL = earR = -0.16 * clamp(mood.tailAmt, 0, 1);
-  earL = clamp(earL, -0.3, 1.4);
-  earR = clamp(earR, -0.3, 1.4);
-  const earRate = dt * (Math.abs(earL) + Math.abs(earR) > Math.abs(mood.earL) + Math.abs(mood.earR) ? 10 : 5);
-  mood.earL += (earL - mood.earL) * Math.min(1, earRate);
-  mood.earR += (earR - mood.earR) * Math.min(1, earRate);
 }
 
 /* ------------------------------------------------------------------ */
 /* 输入                                                                */
 /* ------------------------------------------------------------------ */
 
-function toWorld(e) {
+function toWorld(e, rect = stage.getBoundingClientRect()) {
   if (!scene) return;
-  const rect = canvas.getBoundingClientRect();
-  const px = (e.clientX - rect.left) * cam.dpr;
-  const py = (e.clientY - rect.top) * cam.dpr;
+  if (!rect.width || !rect.height) return;
+  // 取整后的 viewBox 可能与 CSS 尺寸的 DPR 倍略有出入，按实际比例反算。
+  const px = (e.clientX - rect.left) * cam.cw / rect.width;
+  const py = (e.clientY - rect.top) * cam.ch / rect.height;
   const pv = breathPivot();
   return {
     x: pv.x + ((px - cam.tx) / cam.s - pv.x) / breathScale,
@@ -649,15 +650,19 @@ function toWorld(e) {
 }
 
 function tailViewport() {
+  const pv = breathPivot();
+  const s = cam.s * breathScale;
+  const tx = cam.tx + cam.s * pv.x * (1 - breathScale);
+  const ty = cam.ty + cam.s * pv.y * (1 - breathScale);
   return {
-    worldPerCss: cam.dpr / cam.s,
-    left: -cam.tx / cam.s + 8, right: (cam.availW - cam.tx) / cam.s - 8,
-    top: -cam.ty / cam.s + 8, bottom: (cam.ch - cam.ty) / cam.s - 8,
+    worldPerCss: cam.dpr / s,
+    left: -tx / s + 8, right: (cam.availW - tx) / s - 8,
+    top: -ty / s + 8, bottom: (cam.ch - ty) / s - 8,
   };
 }
 
 function sampleTailRub(x, y, t, contact) {
-  if ((P.tailPet ?? 1) <= 0 || !tailItem || tailItem.visible === false) return;
+  if ((P.tailPet ?? 1) <= 0 || !tailItem || !isVisible(tailItem)) return;
   if (tailRub.sample(x, y, t, contact)) poutHold = 0.8;
 }
 
@@ -674,7 +679,7 @@ function onDown(e) {
   const w = toWorld(e);
   if (!w) return;
   pointer.id = e.pointerId;
-  canvas.setPointerCapture?.(e.pointerId);
+  stage.setPointerCapture?.(e.pointerId);
   tailRub.reset();
   sampleTailRub(e.clientX, e.clientY, e.timeStamp / 1000, tailContactAt(w.x, w.y));
   pointer.x = pointer.px = w.x;
@@ -690,6 +695,7 @@ function onDown(e) {
   pointer.lastCY = e.clientY;
   pointer.zone = 'none';
   state.autoPet = false;
+  toggleState.btnAuto = false;
   syncToggles();
   document.getElementById('hint')?.classList.add('gone');
 }
@@ -700,7 +706,7 @@ function onMove(e) {
   if (!w) return;
   const now = performance.now();
   if (pointer.active) {
-    if ((P.tailPet ?? 1) > 0 && tailItem?.visible) {
+    if ((P.tailPet ?? 1) > 0 && tailItem && isVisible(tailItem)) {
       const samples = e.getCoalescedEvents?.();
       for (const sample of samples?.length ? samples : [e]) {
         const point = sample === e ? w : toWorld(sample);
@@ -739,95 +745,57 @@ function onUp(e) {
   pointer.lastEventT = 0;
   pointer.lastMoveT = 0;
   try {
-    canvas.releasePointerCapture?.(e.pointerId);
+    stage.releasePointerCapture?.(e.pointerId);
   } catch {}
 }
 
-/** 指针事件绑在当前 canvas 上（WebGL 丢失后换 canvas 会重新绑一次） */
-function bindCanvasInput() {
-  canvas.addEventListener('pointerdown', onDown);
-  canvas.addEventListener('pointermove', onMove);
-  canvas.addEventListener('lostpointercapture', onUp);
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-}
-bindCanvasInput();
+stage.addEventListener('pointerdown', onDown);
+stage.addEventListener('pointermove', onMove);
+stage.addEventListener('lostpointercapture', onUp);
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
-
-/**
- * WebGL 上下文在极少数情况下会丢失（后台、驱动回收、显存不足）。
- * 一旦丢失就原地换一张新 canvas 并退回 Canvas 2D，不能让画面直接空掉。
- */
-function switchTo2D() {
-  const fresh = canvas.cloneNode(false);
-  canvas.replaceWith(fresh);
-  canvas = fresh;
-  ctx = canvas.getContext('2d', {alpha: true});
-  canvas.width = cam.cw || W;
-  canvas.height = cam.ch || H;
-  if (pointer.active || pointer.dragging) {
-    pointer.id = null;
-    tailRub.reset();
-    pointer.active = false;
-    pointer.dragging = false;
-    pointer.targetPress = 0;
-    pointer.zone = 'none';
-  }
-  bindCanvasInput();
-  if (window.__mera) window.__mera.glRenderer = null;
-  if (scene) fitCamera();
-}
-
-function onGLLost(e) {
-  e.preventDefault();
-  if (!glRenderer) return;
-  console.warn('[lab] WebGL 上下文丢失，自动退回 Canvas 2D');
-  glRenderer = null;
-  switchTo2D();
-  toast('已切换到 Canvas 2D 渲染');
-}
-
-if (glRenderer) canvas.addEventListener('webglcontextlost', onGLLost, false);
 
 /* ------------------------------------------------------------------ */
 /* 主循环                                                              */
 /* ------------------------------------------------------------------ */
 
-let last = performance.now();
-let fpsAcc = 0;
+let lastFrameTime = null;
+let fpsStart = null;
 let fpsN = 0;
 
 function frame(now) {
-  let dt = (now - last) / 1000;
-  last = now;
-  if (dt > 0.05) dt = 0.05; // 切后台回来别炸
+  // 帧间真实时间用于 rAF 统计，物理仍限制步长以保护 PBD。
+  const elapsed = lastFrameTime === null ? 0 : Math.max(0, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+  const dt = Math.min(elapsed, 0.05);
 
-  state.t += dt;
-  updateBreath();
-  if (!state.frozen) {
+  if (!state.frozen && dt > 0) {
+    state.t += dt;
+    updateBreath();
     if (state.autoPet) driveAutoPet();
-    simulate(dt);
+    simulate(dt, Math.min(elapsed, 0.25));
   }
   render();
 
-  // FPS
-  fpsAcc += dt;
-  fpsN++;
-  if (fpsAcc >= 0.5) {
-    state.fps = Math.round(fpsN / fpsAcc);
-    fpsAcc = 0;
-    fpsN = 0;
-    updateHud();
+  if (fpsStart === null) {
+    fpsStart = now;
+  } else {
+    fpsN++;
+    if (now - fpsStart >= 500) {
+      state.fps = Math.round(fpsN * 1000 / (now - fpsStart));
+      fpsStart = now;
+      fpsN = 0;
+      updateHud();
+    }
   }
 
   requestAnimationFrame(frame);
 }
 
-/** 推进一帧物理（帧步长 dt 秒）。探针会重复调用它做确定性截图。 */
-/** 屏幕 1 像素 = 多少世界单位。手指半径按屏幕像素定义，这样手机和桌面上大小一致。 */
+// 延续原有触摸半径手感，按舞台宽度做尺寸补偿。
 function worldPerCss() {
-  const r = canvas.getBoundingClientRect();
-  return r.width > 0 ? W / r.width : 1;
+  return W * cam.dpr / cam.cw;
 }
 
 /**
@@ -839,7 +807,8 @@ function fingerRadius() {
   return Math.max(68, P.radius * worldPerCss()) * (0.75 + 0.25 * pointer.press);
 }
 
-function simulate(dt) {
+/** 推进物理；表情默认与固定步长探针同步。 */
+function simulate(dt, expressionDt = dt) {
   const sub = Math.max(1, Math.round(P.substeps));
   const h = dt / sub;
 
@@ -850,7 +819,7 @@ function simulate(dt) {
 
   updatePointerMotion(dt);
   updatePointerZone();
-  updateMood(dt);
+  updateMood(dt, expressionDt);
   updateHeadPose(dt);
 
   const vx = (pointer.x - pointer.px) / sub;
@@ -915,13 +884,8 @@ function simulate(dt) {
   pointer.py = pointer.y;
 }
 
-function maxDisp(mesh) {
-  const d = mesh.displacement;
-  return Math.max(d.x, d.y);
-}
-
-let renderMs = 0;
-let benchResult = '';
+let updateMs = 0;
+let probeResult = '';
 
 /** 同一组闭眼线稿接管尾巴眨眼和快摸闭眼，两个睁眼图层只会显示一个。 */
 function eyeRenderState() {
@@ -955,110 +919,80 @@ function eyeRenderState() {
   };
 }
 
+function isVisible(it) {
+  return it.visible !== false && (!DEBUG.only || it.id === DEBUG.only);
+}
+
+let overlayTransform = '';
+
 function render() {
+  if (!scene) return;
   const t0 = performance.now();
   const pv = breathPivot();
-
-  let items = [];
-  if (scene) {
-    items = scene.items.filter(
-      (it) => it.visible !== false && (!DEBUG.only || it.id === DEBUG.only),
-    );
-  }
+  const items = scene.items;
   const eyeFx = eyeRenderState();
+  svgRenderer.render({
+    items,
+    only: DEBUG.only,
+    cam,
+    breathScale,
+    breathPivot: pv,
+    forceStatic: !!DEBUG.static,
+    alpha: eyeFx.alpha,
+    squash: eyeFx.squash,
+    mood,
+    P,
+    quality,
+  });
+  updateOverlay(pv);
+  updateMs = performance.now() - t0;
+}
 
-  if (glRenderer) {
-    glRenderer.render({
-      items,
-      cam,
-      breathScale,
-      breathPivot: pv,
-      forceStatic: !!DEBUG.static,
-      alpha: eyeFx.alpha,
-      squash: eyeFx.squash,
-    });
-  } else if (ctx) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, cam.cw, cam.ch);
-    ctx.setTransform(cam.s, 0, 0, cam.s, cam.tx, cam.ty);
-    // 呼吸是整只角色的缩放（渲染层）
-    ctx.save();
-    ctx.translate(pv.x, pv.y);
-    ctx.scale(breathScale, breathScale);
-    ctx.translate(-pv.x, -pv.y);
-    for (const it of items) {
-      const a = eyeFx.alpha[it.id] ?? 1;
-      if (a <= 0.003) continue;
-      ctx.save();
-      ctx.globalAlpha = a;
-      const sq = eyeFx.squash[it.id];
-      if (sq) {
-        ctx.translate(0, sq.y);
-        ctx.scale(1, sq.s);
-        ctx.translate(0, -sq.y);
-      }
-      if (!it.dynamic || DEBUG.static || maxDisp(it.mesh) < 0.35) {
-        drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
-      } else {
-        drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, DEBUG.grow, false, it.part.pr || 1);
-      }
-      ctx.restore();
-    }
-    ctx.restore();
+function updateOverlay(pv) {
+  const showPointer = pointer.active || pointer.press > 0.02;
+  meshOverlay.classList.toggle('is-hidden', !state.showMesh);
+  pointerRing.classList.toggle('is-hidden', !showPointer);
+  if (!state.showMesh && !showPointer) return;
+
+  // 与内容层使用相同的变换顺序，呼吸作用于世界坐标，再由相机映射到 viewBox。
+  const s = cam.s * breathScale;
+  const dx = cam.tx + cam.s * pv.x * (1 - breathScale);
+  const dy = cam.ty + cam.s * pv.y * (1 - breathScale);
+  const transform = `matrix(${s} 0 0 ${s} ${dx} ${dy})`;
+  if (transform !== overlayTransform) {
+    overlayWorld.setAttribute('transform', transform);
+    overlayTransform = transform;
   }
 
-  // 2D overlay：指针圈、调试网格
-  octx.setTransform(1, 0, 0, 1, 0, 0);
-  octx.clearRect(0, 0, cam.cw, cam.ch);
-  if (scene) {
-    octx.setTransform(cam.s, 0, 0, cam.s, cam.tx, cam.ty);
-    if (state.showMesh) drawMeshOverlay();
-    if (pointer.active || pointer.press > 0.02) drawPointer();
+  if (state.showMesh) drawMeshOverlay();
+  if (showPointer) {
+    pointerRing.setAttribute('cx', pointer.x);
+    pointerRing.setAttribute('cy', pointer.y);
+    pointerRing.setAttribute('r', fingerRadius());
+    pointerRing.classList.toggle('is-active', pointer.active);
   }
-
-  if (glRenderer && DEBUG.probe === 'bench') glRenderer.finish();
-  renderMs = performance.now() - t0;
 }
 
 function drawMeshOverlay() {
+  const commands = [];
   for (const it of scene.items) {
-    if (!it.dynamic || it.visible === false) continue;
-    if (DEBUG.only && it.id !== DEBUG.only) continue;
+    if (!it.dynamic || !isVisible(it)) continue;
     const m = it.mesh;
-    const idx = (c, r) => r * (m.cols + 1) + c;
-    octx.save();
-    octx.strokeStyle = 'rgba(120,70,190,0.35)';
-    octx.lineWidth = 0.5;
-    octx.beginPath();
+    const stride = m.cols + 1;
+    const point = (c, r, first) => {
+      const p = m.parts[r * stride + c];
+      const x = DEBUG.static ? p.ox : p.x;
+      const y = DEBUG.static ? p.oy : p.y;
+      commands.push(`${first ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`);
+    };
     for (let r = 0; r <= m.rows; r++) {
-      for (let c = 0; c <= m.cols; c++) {
-        const p = m.parts[idx(c, r)];
-        if (c === 0) octx.moveTo(p.x, p.y);
-        else octx.lineTo(p.x, p.y);
-      }
+      for (let c = 0; c <= m.cols; c++) point(c, r, c === 0);
     }
     for (let c = 0; c <= m.cols; c++) {
-      for (let r = 0; r <= m.rows; r++) {
-        const p = m.parts[idx(c, r)];
-        if (r === 0) octx.moveTo(p.x, p.y);
-        else octx.lineTo(p.x, p.y);
-      }
+      for (let r = 0; r <= m.rows; r++) point(c, r, r === 0);
     }
-    octx.stroke();
-    octx.restore();
   }
-}
-
-function drawPointer() {
-  const r = fingerRadius();
-  octx.save();
-  octx.beginPath();
-  octx.arc(pointer.x, pointer.y, r, 0, Math.PI * 2);
-  octx.strokeStyle = pointer.active ? 'rgba(140,90,210,0.55)' : 'rgba(140,90,210,0.18)';
-  octx.lineWidth = 1.2;
-  octx.setLineDash([4, 5]);
-  octx.stroke();
-  octx.restore();
+  meshOverlay.setAttribute('d', commands.join(''));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1067,40 +1001,51 @@ function drawPointer() {
 
 const hud = document.getElementById('hud');
 const panel = document.getElementById('panelBody');
+const zoomInput = document.getElementById('viewZoom');
+const zoomValue = document.getElementById('viewZoomValue');
 const toggleState = {};
 
+const ZONE_NAMES = {
+  none: '无', head: '头部', 'ear-left': '左耳', 'ear-right': '右耳',
+  tail: '尾巴', body: '身体', paw: '爪子',
+};
+
 function updateHud() {
-  let txt = `${state.fps} fps · ${glRenderer ? 'WebGL2' : 'Canvas2D'} · ${scene ? scene.items.filter((i) => i.dynamic).length : 0} 个软体部件`;
-  if (DEBUG.info && scene) {
-    const bits = [];
-    for (const it of scene.items) {
-      if (!it.dynamic) continue;
+  const fps = state.fps > 0 ? `${state.fps} FPS` : '— FPS';
+  const parts = scene?.items.filter((it) => it.dynamic && isVisible(it)) ?? [];
+  let txt = `${fps}（rAF） · 原生 SVG · ${parts.length} 个软体部件`;
+  const details = [];
+  if (DEBUG.info) {
+    for (const it of parts) {
       let bad = 0;
       let mx = 0;
       let mnx = 1e9;
       let mxx = -1e9;
       for (const p of it.mesh.parts) {
         if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) bad++;
-        df: {
-          const d = Math.hypot(p.x - p.ox, p.y - p.oy);
-          if (d > mx) mx = d;
-        }
+        const d = Math.hypot(p.x - p.ox, p.y - p.oy);
+        if (d > mx) mx = d;
         if (p.x < mnx) mnx = p.x;
         if (p.x > mxx) mxx = p.x;
       }
-      bits.push(`${it.id}:d=${mx.toFixed(1)} x[${mnx.toFixed(0)},${mxx.toFixed(0)}] bad=${bad}`);
+      details.push({id: it.id, text: `${PART_NAMES[it.id]} 位移 ${mx.toFixed(1)} 横坐标 [${mnx.toFixed(0)},${mxx.toFixed(0)}] 异常 ${bad}`});
     }
-    txt += ' | ' + bits.join(' | ');
+    txt += ` | 命中 ${ZONE_NAMES[pointer.zone]} · 速度 ${mood.speed.toFixed(0)}（${mood.cssSpeed.toFixed(0)} CSS px/s）` +
+      ` · 快摸 ${mood.fast.toFixed(2)} 闭眼 ${mood.eyes.toFixed(2)}` +
+      ` · 尾巴 ${mood.tail.toFixed(2)} 微恼 ${mood.pout.toFixed(2)}` +
+      ` · 双耳 ${mood.earL.toFixed(2)}/${mood.earR.toFixed(2)}` +
+      ` · SVG 更新 JS ${updateMs.toFixed(1)} ms`;
   }
-  if (DEBUG.info) {
-    txt += ` | zone ${pointer.zone} · speed ${mood.speed.toFixed(0)} (${mood.cssSpeed.toFixed(0)} css)` +
-      ` · fast ${mood.fast.toFixed(2)} eyes ${mood.eyes.toFixed(2)}` +
-      ` · tail ${mood.tail.toFixed(2)} pout ${mood.pout.toFixed(2)}` +
-      ` · ears ${mood.earL.toFixed(2)}/${mood.earR.toFixed(2)}` +
-      ` · render ${renderMs.toFixed(1)}ms`;
-  }
-  if (benchResult) txt = benchResult;
+  if (probeResult) txt += ` | ${probeResult}`;
+  const fullText = txt + details.map(({text}) => ` | ${text}`).join('');
+  if (hud.textContent === fullText) return;
   hud.textContent = txt;
+  for (const {id, text} of details) {
+    const span = document.createElement('span');
+    span.title = id;
+    span.textContent = text;
+    hud.append(' | ', span);
+  }
 }
 
 function buildPanel() {
@@ -1120,6 +1065,7 @@ function buildPanel() {
       val.textContent = fmt(P[k.k]);
       const input = document.createElement('input');
       input.type = 'range';
+      input.dataset.param = k.k;
       input.min = k.min;
       input.max = k.max;
       input.step = k.step;
@@ -1134,6 +1080,13 @@ function buildPanel() {
     panel.appendChild(box);
   }
 }
+
+const PART_NAMES = {
+  shadow: '地面阴影', tail: '尾巴', haunches: '后腿', ears: '耳朵', body: '身体',
+  'chest-ruff': '胸毛', limbs: '前爪', face: '平静脸', 'face-pout': '微恼脸',
+  'eyes-open': '睁眼', 'eyes-pout': '微恼眼', 'eyes-closed': '闭眼', ahoge: '呆毛',
+  'hair-wings': '两侧头发', 'hair-locks': '额前头发',
+};
 
 const LAYER_COLORS = {
   shadow: '#c9b8dd',
@@ -1181,16 +1134,18 @@ function buildLayerPanel() {
   for (const it of scene.items) {
     const lab = document.createElement('label');
     lab.className = 'layer';
+    lab.title = it.id;
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.checked = it.visible !== false;
+    cb.checked = isVisible(it);
+    cb.disabled = !!DEBUG.only && it.id !== DEBUG.only;
     cb.addEventListener('change', () => {
       it.visible = cb.checked;
     });
     const dot = document.createElement('i');
     dot.style.background = LAYER_COLORS[it.id] || '#ccc';
     const name = document.createElement('span');
-    name.textContent = it.id;
+    name.textContent = PART_NAMES[it.id];
     lab.append(cb, dot, name);
     wrap.appendChild(lab);
   }
@@ -1209,7 +1164,20 @@ function syncToggles() {
   }
 }
 
+function setViewZoom(value) {
+  // 交给滑杆同时约束范围和步长，使旧参数与画面读数一致。
+  zoomInput.value = Number.isFinite(value) ? value : DEFAULTS.viewZoom;
+  P.viewZoom = zoomInput.valueAsNumber;
+  zoomValue.textContent = `${P.viewZoom.toFixed(2)}×`;
+  fitCamera();
+}
+
 function wireButtons() {
+  zoomInput.addEventListener('input', () => setViewZoom(zoomInput.valueAsNumber));
+  const resetZoom = () => setViewZoom(DEFAULTS.viewZoom);
+  zoomInput.addEventListener('dblclick', resetZoom);
+  document.getElementById('btnZoomReset').addEventListener('click', resetZoom);
+
   const meshBtn = document.getElementById('btnMesh');
   meshBtn.addEventListener('click', () => {
     state.showMesh = !state.showMesh;
@@ -1230,6 +1198,11 @@ function wireButtons() {
   });
 
   document.getElementById('btnReset').addEventListener('click', () => {
+    for (const key of ['expressionPreview', 'eyePreview']) {
+      const input = panel.querySelector(`[data-param="${key}"]`);
+      input.value = DEFAULTS[key];
+      input.dispatchEvent(new Event('input'));
+    }
     resetMood();
     for (const it of scene.items) if (it.dynamic) it.mesh.reset();
     reactions.reset();
@@ -1244,7 +1217,7 @@ function wireButtons() {
   if (q) {
     q.addEventListener('change', () => {
       quality = parseFloat(q.value);
-      if (glRenderer) glRenderer.clear();
+      svgRenderer.clear();
       resetTail();
       scene = buildScene(allParts, P, quality);
       tailItem = scene.items.find((it) => it.id === 'tail');
@@ -1259,24 +1232,39 @@ function wireButtons() {
   }
 
   const panelEl = document.getElementById('panel');
-  document.getElementById('btnPanel').addEventListener('click', () => {
-    if (window.innerWidth <= 720) {
-      panelEl.classList.toggle('sheet');
-    } else {
-      panelEl.classList.toggle('closed');
-      fitCamera();
-    }
+  const panelBtn = document.getElementById('btnPanel');
+  const narrow = window.matchMedia('(max-width: 720px)');
+  const syncPanel = () => {
+    const open = narrow.matches ? panelEl.classList.contains('sheet') : !panelEl.classList.contains('closed');
+    const label = open ? '折叠调参面板' : '展开调参面板';
+    panelBtn.textContent = open ? '−' : '+';
+    panelBtn.title = label;
+    panelBtn.setAttribute('aria-label', label);
+    panelBtn.setAttribute('aria-expanded', open);
+  };
+  syncPanel();
+  narrow.addEventListener('change', syncPanel);
+  panelBtn.addEventListener('click', () => {
+    panelEl.classList.toggle(narrow.matches ? 'sheet' : 'closed');
+    syncPanel();
+    fitCamera();
   });
 
   document.getElementById('btnSave').addEventListener('click', () => {
-    localStorage.setItem('mera-lab-params', JSON.stringify(P));
-    toast('参数已存到本地');
+    try {
+      localStorage.setItem(PARAMS_KEY, JSON.stringify(P));
+      toast('参数已存到本地');
+    } catch {
+      toast('保存失败，请检查浏览器的本地存储设置');
+    }
   });
   document.getElementById('btnLoad').addEventListener('click', () => {
-    const s = localStorage.getItem('mera-lab-params');
-    if (!s) return toast('还没有存过参数');
-    Object.assign(P, JSON.parse(s));
-    location.reload();
+    try {
+      if (!readSavedParams()) return toast('还没有存过参数');
+      location.reload();
+    } catch {
+      toast('读取失败，本地存储不可用或参数已损坏');
+    }
   });
 }
 
@@ -1307,9 +1295,25 @@ function driveAutoPet() {
 /* 启动                                                                */
 /* ------------------------------------------------------------------ */
 
+function readSavedParams() {
+  const saved = localStorage.getItem(PARAMS_KEY);
+  if (saved === null) return null;
+  const params = JSON.parse(saved);
+  if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('参数格式错误');
+  return params;
+}
+
 async function boot() {
-  const saved = localStorage.getItem('mera-lab-params');
-  if (saved) Object.assign(P, JSON.parse(saved));
+  try {
+    const saved = readSavedParams();
+    if (saved) {
+      for (const key of Object.keys(DEFAULTS)) {
+        if (Number.isFinite(saved[key])) P[key] = saved[key];
+      }
+    }
+  } catch {
+    // 本地存储不可用时，仍可用默认参数启动。
+  }
 
   // ?set=pressForce:60,radius:70  —— 调参时不用改代码
   const setParam = QS.get('set');
@@ -1320,34 +1324,35 @@ async function boot() {
     }
   }
 
+  setViewZoom(P.viewZoom);
   const parts = await loadParts('assets/parts');
   allParts = parts;
   scene = buildScene(parts, P, quality);
   tailItem = scene.items.find((it) => it.id === 'tail');
   applyDebugVisibility();
-  fitCamera();
 
   buildPanel();
   buildLayerPanel();
   wireButtons();
+  fitCamera();
 
   if (DEBUG.mesh) {
     state.showMesh = true;
     toggleState.btnMesh = true;
     syncToggles();
   }
-  if (DEBUG.probe) {
-    runProbe(DEBUG.probe, DEBUG.steps);
-    state.frozen = true; // 固定步数后定格，截图不受 rAF 继续演化影响
-  }
+  if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
+  state.frozen = !!DEBUG.probe || DEBUG.freeze;
+  render();
   updateHud();
 
   requestAnimationFrame(frame);
 
   if (QS.has('debug')) {
     window.__mera = {
-      P, DEBUG, QS, pointer, scene, reactions, state, cam, headPose, mood,
-      simulate, render, updateBreath, fingerRadius, glRenderer,
+      P, DEBUG, QS, pointer, reactions, state, cam, headPose, mood,
+      get scene() { return scene; },
+      simulate, render, updateBreath, fingerRadius, svgRenderer,
       tailDodge, tailRub, hitTestAt, findZoneAt, eyeRenderState,
     };
   }
@@ -1485,14 +1490,19 @@ function runProbe(mode, steps) {
       for (let i = 0; i < release; i++) simulate(dt);
     }
   } else if (mode === 'fast') {
-    // 在头顶快速来回：触发伸脖子 + 闭眼；最后一帧仍保持闭眼
-    pointer.x = pointer.px = 380;
-    pointer.y = pointer.py = 292;
-    for (let i = 0; i < steps; i++) {
-      pointer.px = pointer.x;
-      pointer.py = pointer.y;
-      pointer.x = 380 + Math.sin(i / 7) * 125;
-      pointer.y = 292 + Math.sin(i * 0.37) * 12;
+    // 按 CSS 尺寸调节往返周期，让窄屏也能在头顶内划出连续的快速笔画。
+    const x = DEBUG.px ?? 380;
+    const y = DEBUG.py ?? 292;
+    const span = 200;
+    const cssSpan = span * cam.s / cam.dpr;
+    const halfCycle = clamp(Math.floor(cssSpan / (900 * dt)), 2, 22);
+    pointer.x = pointer.px = x - span / 2;
+    pointer.y = pointer.py = y;
+    for (let i = 1; i <= steps; i++) {
+      const leg = i / halfCycle;
+      const phase = 1 - Math.abs(leg % 2 - 1);
+      pointer.x = x + (phase - 0.5) * span;
+      pointer.y = y + Math.sin(i * 0.37) * 12;
       simulate(dt);
     }
   } else if (mode === 'sweep') {
@@ -1539,59 +1549,55 @@ function runProbe(mode, steps) {
       if ([2, 4, 6, 9, 12, 18, 30, 60, 120].includes(i)) samples.push(after.toFixed(1));
     }
     reactions.idleAmp = savedIdle;
-    benchResult =
+    probeResult =
       `VERIFY 身体按压 ${pressedBody.toFixed(1)}px（全部最大 ${pressedAll.toFixed(1)}px，含耳朵下压）` +
       ` · 松手 4s 残余 ${after.toFixed(2)}px` +
       ` · 回弹轨迹(每帧) ${samples.join(' → ')}`;
     return;
   } else if (mode === 'bench') {
-    // 同步跑 N 帧，量出"物理 + 渲染"每帧成本（不依赖 rAF，截图就能读到结果）
-    const N = 40;
-    const run = () => {
-      let tSim = 0;
-      let tDraw = 0;
-      for (let i = 0; i < N; i++) {
-        const a = performance.now();
-        state.t += dt;
-        updateBreath();
-        simulate(dt);
-        const b = performance.now();
-        render();
-        const c = performance.now();
-        tSim += b - a;
-        tDraw += c - b;
-      }
-      return {sim: tSim / N, draw: tDraw / N};
-    };
-
-    // 先热身，避免把 JIT / 首次上传的开销算进去
-    pointer.active = false;
-    pointer.targetPress = 0;
-    for (let i = 0; i < 8; i++) {
-      simulate(dt);
-      render();
-    }
-
-    // 静止态
-    const idle = run();
-
-    // 按压态（最坏的交互情况）
-    pointer.active = true;
-    pointer.dragging = true;
-    pointer.x = pointer.px = 380;
-    pointer.y = pointer.py = 300;
-    pointer.targetPress = 1;
-    const hot = run();
-
-    benchResult =
-      `BENCH idle ${(idle.sim + idle.draw).toFixed(2)}ms` +
-      ` (sim ${idle.sim.toFixed(2)} / draw ${idle.draw.toFixed(2)})` +
-      ` · press ${(hot.sim + hot.draw).toFixed(2)}ms` +
-      ` (sim ${hot.sim.toFixed(2)} / draw ${hot.draw.toFixed(2)})`;
-    return;
+    runBench(dt);
   }
-  render();
-  updateHud();
+}
+
+function runBench(dt) {
+  const frames = 40;
+  const step = () => {
+    state.t += dt;
+    updateBreath();
+    simulate(dt);
+  };
+  const measure = () => {
+    for (let i = 0; i < 8; i++) {
+      step();
+      render();
+      svgRenderer.finish();
+    }
+    let sim = 0;
+    let update = 0;
+    let sync = 0;
+    for (let i = 0; i < frames; i++) {
+      const a = performance.now();
+      step();
+      const b = performance.now();
+      render();
+      const c = performance.now();
+      svgRenderer.finish();
+      const d = performance.now();
+      sim += b - a;
+      update += c - b;
+      sync += d - c;
+    }
+    return {sim: sim / frames, update: update / frames, sync: sync / frames};
+  };
+
+  const idle = measure();
+  pointer.active = true;
+  pointer.dragging = true;
+  pointer.targetPress = 1;
+  const press = measure();
+  const cost = ({sim, update, sync}) => `${sim.toFixed(2)} / ${update.toFixed(2)} / ${sync.toFixed(2)}`;
+  probeResult = `BENCH ${frames} 步均值（模拟 JS / SVG 更新 JS / 同步，ms/步）` +
+    ` · 待机 ${cost(idle)} · 按压 ${cost(press)} · 浏览器绘制不计入`;
 }
 
 boot().catch((e) => {

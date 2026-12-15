@@ -6,6 +6,7 @@
  */
 
 export const DEFAULTS = {
+  viewZoom: 1, // 只调整画面构图，不改变物理参数
   // ---- 物理基底 ----
   gravity: 0, // 默认不加重力：角色是坐在地上的，重力会让它一直处于形变状态、白白拖慢渲染
   damping: 0.04, // 每步速度损失（0~1）；0.04 回弹时有一点过冲，比较"肉"
@@ -44,6 +45,8 @@ export const DEFAULTS = {
   earFold: 1, // 摸头/摸耳时耳朵下压的幅度（0 = 不下压，1 = 标准，1.5 = 完全贴下去）
   tailPet: 1, // 摸尾巴的专属反应强度（躲开与微恼）
   fastPet: 1, // 快速抚摸的特化反应强度（伸脖子 + 闭眼）
+  expressionPreview: 0,
+  eyePreview: 0,
 };
 
 export const SCHEMA = [
@@ -81,6 +84,13 @@ export const SCHEMA = [
       {k: 'earFold', label: '耳朵下压', min: 0, max: 1.5, step: 0.05},
       {k: 'tailPet', label: '尾巴反应', min: 0, max: 1.5, step: 0.05},
       {k: 'fastPet', label: '快速抚摸反应', min: 0, max: 1.5, step: 0.05},
+    ],
+  },
+  {
+    group: '表情预览',
+    keys: [
+      {k: 'expressionPreview', label: '微恼（0 为自然反应）', min: 0, max: 1, step: 0.01},
+      {k: 'eyePreview', label: '闭眼（0 为自然反应）', min: 0, max: 1, step: 0.01},
     ],
   },
   {
