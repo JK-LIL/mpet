@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mera | Pearl coat study</title>
+<style>html,body{margin:0;background:#e7dff3;overflow:hidden}img{display:block;width:100vw;height:100vh;object-fit:contain}</style></head>
+<body><img src="mera-hd.svg" alt="Mera, front view and design studies">
+<script>
+const tile = new URLSearchParams(location.search).get('tile');
+if (tile && /^[01][01]$/.test(tile)) {
+  const x = Number(tile[0])*1080, y=Number(tile[1])*840+192;
+  document.images[0].style.cssText=`width:3840px;height:2700px;position:absolute;left:${-x}px;top:${-y}px`;
+}
+</script></body></html>
