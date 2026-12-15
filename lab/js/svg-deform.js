@@ -555,12 +555,13 @@ export function bindDeformer(item) {
     const speed = motion.active && Number.isFinite(motion.speedCss) ? Math.max(0, motion.speedCss) : 0;
     filteredSpeed += (speed - filteredSpeed) * (1 - Math.exp(-dt / (speed > filteredSpeed ? 37 : 60)));
     if (!motion.active) filteredSpeed = 0;
-    if (!motion.active || now - contactTime < PRESS_PREVIEW_MS) return POSE_ERROR_CSS / scale;
-    if (id === 'tail' && motion.tailDodging) {
-      const tailSpeed = moved * scale * 1000 / Math.max(1, dt);
-      const activity = Math.min(1, Math.max(0, (tailSpeed - 24) / 65));
-      return Math.min(MAX_RESIDUAL_WORLD, (POSE_ERROR_CSS + (4 - POSE_ERROR_CSS) * activity) / scale);
+    if (motion.tailDodging) {
+      if (id === 'tail' && now - contactTime < PRESS_PREVIEW_MS) return POSE_ERROR_CSS / scale;
+      const meshSpeed = moved * scale * 1000 / Math.max(1, dt);
+      const activity = Math.min(1, Math.max(0, (meshSpeed - 24) / 65));
+      return Math.min(MAX_RESIDUAL_WORLD, (POSE_ERROR_CSS + (6 - POSE_ERROR_CSS) * activity) / scale);
     }
+    if (!motion.active || now - contactTime < PRESS_PREVIEW_MS) return POSE_ERROR_CSS / scale;
     // Slow movement gets a small allowance. During rapid motion, only the
     // scheduled part refreshes near the edge of the full error budget.
     const slow = Math.min(1, Math.max(0, (filteredSpeed - 14) / 120));
@@ -645,14 +646,14 @@ export function bindDeformer(item) {
     update(forceStatic = false, cssScale = 1, exact = false, motion = null) {
       if (!active) return 0;
       const scale = Number.isFinite(cssScale) && cssScale > 0 ? cssScale : 1;
-      const trackTail = !forceStatic && !exact && id === 'tail' && motion?.active && motion.tailDodging;
+      const trackMotion = !forceStatic && !exact && motion?.tailDodging;
       let moved = 0;
       let peak = 0;
       if (!forceStatic) {
         for (let i = 0; i < mesh.parts.length; i++) {
           const p = mesh.parts[i];
           const x = p.x - p.ox, y = p.y - p.oy;
-          if (trackTail) moved = Math.max(moved, Math.abs(x - dx[i]), Math.abs(y - dy[i]));
+          if (trackMotion) moved = Math.max(moved, Math.abs(x - dx[i]), Math.abs(y - dy[i]));
           dx[i] = x;
           dy[i] = y;
           peak = Math.max(peak, Math.abs(dx[i]), Math.abs(dy[i]));
