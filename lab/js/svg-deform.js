@@ -176,7 +176,7 @@ function splitCurve(points) {
   return [left, right.reverse()];
 }
 
-function bindPath(data, mesh, matrix, inverseMatrix) {
+function bindPath(data, mesh, matrix, inverseMatrix, sample) {
   const source = parsePath(data);
   if (!source) return null;
   const commands = [];
@@ -198,9 +198,10 @@ function bindPath(data, mesh, matrix, inverseMatrix) {
     const start = op === 'M' ? 0 : 1;
     for (let i = start; i < points.length && op !== 'Z'; i++) {
       const p = bindPoint(points[i], world[i], mesh, inverseMatrix);
-      nodes.add(p.a);
-      nodes.add(p.b);
-      nodes.add(p.c);
+      sample(world[i], p);
+      if (p.wa > 0) nodes.add(p.a);
+      if (p.wb > 0) nodes.add(p.b);
+      if (p.wc > 0) nodes.add(p.c);
       coords.push(p);
     }
     commands.push({op, coords});
@@ -258,18 +259,19 @@ function useAttribute(element, name, original, value) {
   return true;
 }
 
-function pathBinding(element, mesh, matrix) {
+function pathBinding(element, mesh, matrix, sample) {
   const original = element.getAttribute('d');
   const inverseMatrix = inverse(matrix);
-  const path = original && inverseMatrix && bindPath(original, mesh, matrix, inverseMatrix);
+  const path = original && inverseMatrix && bindPath(original, mesh, matrix, inverseMatrix, sample);
   if (!path) return null;
   const {nodes} = path;
   const lastX = new Float32Array(nodes.length);
   const lastY = new Float32Array(nodes.length);
   let dirty = true;
   return {
-    update(dx, dy) {
-      if (!dirty && !nodes.some((node, i) => Math.abs(dx[node] - lastX[i]) > 0.23 || Math.abs(dy[node] - lastY[i]) > 0.23)) return 0;
+    update(dx, dy, exact) {
+      const threshold = exact ? 0 : 0.16;
+      if (!dirty && !nodes.some((node, i) => Math.abs(dx[node] - lastX[i]) > threshold || Math.abs(dy[node] - lastY[i]) > threshold)) return 0;
       dirty = false;
       for (let i = 0; i < nodes.length; i++) {
         lastX[i] = dx[nodes[i]];
@@ -288,12 +290,17 @@ function matrixText(matrix) {
   return `matrix(${matrix.map((value) => Math.round(value * 1e6) / 1e6).join(' ')})`;
 }
 
-function affineBinding(element, attribute, originalMatrix, space, mesh, box) {
+function affineBinding(element, attribute, originalMatrix, space, mesh, box, sample) {
   const {x, y, width, height} = box;
   const home = [[x, y], [x + Math.max(2, width), y], [x, y + Math.max(2, height)]];
   const back = inverse(space);
   if (!back || !home.every((p) => p.every(Number.isFinite))) return null;
-  const controls = home.map((p) => bindPoint(p, point(space, p), mesh, back));
+  const controls = home.map((p) => {
+    const world = point(space, p);
+    const control = bindPoint(p, world, mesh, back);
+    sample(world, control);
+    return control;
+  });
   const original = element.getAttribute(attribute);
   let revised = null;
   return {
@@ -343,6 +350,177 @@ function gradientBox(gradient) {
 
 const URL_REF = /^url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)$/;
 const AFFINE_SHAPES = new Set(['ellipse', 'circle', 'rect', 'polygon', 'polyline', 'line']);
+const POSE_ERROR_CSS = 1.35;
+const TRANSFORM_STEP_CSS = 0.14;
+const PRESS_PREVIEW_MS = 100;
+const MAX_RESIDUAL_WORLD = 15;
+const PART_REFRESH_PHASE = {
+  body: 0, 'hair-wings': 1, 'hair-locks': 2, ears: 3, tail: 0,
+  ahoge: 1, limbs: 2, haunches: 3, 'chest-ruff': 3,
+};
+const REFRESH_PHASES = 4;
+const TAIL_ROTATION_LIMIT = Math.tan(10 * Math.PI / 180);
+let lastRefreshFrame;
+let refreshPhase = 0;
+
+function phaseForFrame(now) {
+  if (now !== lastRefreshFrame) {
+    lastRefreshFrame = now;
+    refreshPhase = (refreshPhase + 1) % REFRESH_PHASES;
+  }
+  return refreshPhase;
+}
+
+// Within one mesh triangle and clamp region, residual is affine in the control
+// position. Its maximum norm lies at a vertex of the controls' convex hull.
+function controlHull(controls) {
+  if (controls.length < 4) return controls;
+  controls.sort((a, b) => a.x - b.x || a.y - b.y);
+  function half(points) {
+    const hull = [];
+    for (const p of points) {
+      while (hull.length >= 2) {
+        const a = hull[hull.length - 2], b = hull[hull.length - 1];
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
+        hull.pop();
+      }
+      hull.push(p);
+    }
+    return hull;
+  }
+  const lower = half(controls);
+  const upper = half(controls.reverse());
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+function poseFitter(mesh) {
+  const count = mesh.parts.length;
+  const influence = new Float32Array(count);
+  const regions = new Map();
+  const keyX = new Float32Array(count);
+  const keyY = new Float32Array(count);
+  const centeredX = new Float32Array(count);
+  const centeredY = new Float32Array(count);
+  const errorX = new Float32Array(count);
+  const errorY = new Float32Array(count);
+  const nodes = [];
+  const affineControls = [];
+  let hulls;
+  let maxOffset = 0;
+  let total = 0, mx = 0, my = 0, xx = 0, xy = 0, yy = 0;
+
+  function sample([x, y], {a, b, c, wa, wb, wc}, affine = false) {
+    // Peak barycentric weights keep dense tufts from outweighing a sparse outline.
+    influence[a] = Math.max(influence[a], wa);
+    influence[b] = Math.max(influence[b], wb);
+    influence[c] = Math.max(influence[c], wc);
+    const px = wa * mesh.parts[a].ox + wb * mesh.parts[b].ox + wc * mesh.parts[c].ox;
+    const py = wa * mesh.parts[a].oy + wb * mesh.parts[b].oy + wc * mesh.parts[c].oy;
+    const control = {x, y, a, b, c, wa, wb, wc, offsetX: x - px, offsetY: y - py};
+    if (affine) {
+      affineControls.push(control);
+      return;
+    }
+    const ix = x < mesh.bx ? 1 : x > mesh.bx + mesh.bw ? 2 : 0;
+    const iy = y < mesh.by ? 1 : y > mesh.by + mesh.bh ? 2 : 0;
+    const key = (a * 2 + Number(c < a)) * 9 + ix * 3 + iy;
+    if (!regions.has(key)) regions.set(key, []);
+    regions.get(key).push(control);
+  }
+
+  function capture(dx, dy) {
+    mx = my = 0;
+    if (!hulls) {
+      hulls = Array.from(regions.values(), controlHull).flat();
+      for (const p of hulls) maxOffset = Math.max(maxOffset, Math.hypot(p.offsetX, p.offsetY));
+      regions.clear();
+      for (let i = 0; i < count; i++) {
+        if (influence[i] === 0) continue;
+        nodes.push(i);
+        total += influence[i];
+      }
+    }
+    for (const i of nodes) {
+      const p = mesh.parts[i];
+      keyX[i] = p.ox + (dx?.[i] ?? 0);
+      keyY[i] = p.oy + (dy?.[i] ?? 0);
+      mx += influence[i] * keyX[i];
+      my += influence[i] * keyY[i];
+    }
+    mx /= total;
+    my /= total;
+    xx = xy = yy = 0;
+    for (const i of nodes) {
+      const x = centeredX[i] = keyX[i] - mx;
+      const y = centeredY[i] = keyY[i] - my;
+      xx += influence[i] * x * x;
+      xy += influence[i] * x * y;
+      yy += influence[i] * y * y;
+    }
+  }
+
+  function fit(dx, dy, limit, constrainTail = false) {
+    if (!total) return null;
+    let tx = 0, ty = 0, ux = 0, uy = 0, vx = 0, vy = 0;
+    for (const i of nodes) {
+      const p = mesh.parts[i];
+      const x = (p.ox + dx[i] - keyX[i]) * influence[i];
+      const y = (p.oy + dy[i] - keyY[i]) * influence[i];
+      tx += x;
+      ty += y;
+      ux += centeredX[i] * x;
+      uy += centeredY[i] * x;
+      vx += centeredX[i] * y;
+      vy += centeredY[i] * y;
+    }
+    const det = xx * yy - xy * xy;
+    const a = det > 1e-8 ? (ux * yy - uy * xy) / det : 0;
+    const b = det > 1e-8 ? (vx * yy - vy * xy) / det : 0;
+    const c = det > 1e-8 ? (uy * xx - ux * xy) / det : 0;
+    const d = det > 1e-8 ? (vy * xx - vx * xy) / det : 0;
+    const e = tx / total - a * mx - c * my;
+    const f = ty / total - b * mx - d * my;
+    if ((1 + a) * (1 + d) - b * c <= 0.15) return null;
+    if (constrainTail && Math.abs(b - c) > TAIL_ROTATION_LIMIT * (2 + a + d)) return null;
+
+    let peak = 0;
+    for (const i of nodes) {
+      const p = mesh.parts[i];
+      const x = errorX[i] = p.ox + dx[i] - keyX[i] - a * keyX[i] - c * keyY[i] - e;
+      const y = errorY[i] = p.oy + dy[i] - keyY[i] - b * keyX[i] - d * keyY[i] - f;
+      peak = Math.max(peak, x * x + y * y);
+    }
+    const limitSquared = limit * limit;
+    const residualX = (p) => p.wa * errorX[p.a] + p.wb * errorX[p.b] + p.wc * errorX[p.c] - a * p.offsetX - c * p.offsetY;
+    const residualY = (p) => p.wa * errorY[p.a] + p.wb * errorY[p.b] + p.wc * errorY[p.c] - b * p.offsetX - d * p.offsetY;
+    if (Math.sqrt(peak) + maxOffset * Math.hypot(a, b, c, d) > limit) {
+      for (const p of hulls) {
+        const x = residualX(p), y = residualY(p);
+        if (x * x + y * y > limitSquared) return null;
+      }
+    }
+    // Affine shapes interpolate the first three corners and extrapolate the fourth.
+    for (let i = 0; i < affineControls.length; i += 3) {
+      const p = affineControls[i], q = affineControls[i + 1], r = affineControls[i + 2];
+      const px = residualX(p), py = residualY(p);
+      const qx = residualX(q), qy = residualY(q);
+      const rx = residualX(r), ry = residualY(r);
+      const sx = qx + rx - px, sy = qy + ry - py;
+      if (Math.max(px * px + py * py, qx * qx + qy * qy, rx * rx + ry * ry, sx * sx + sy * sy) > limitSquared) return null;
+    }
+    return [1 + a, b, c, 1 + d, e, f];
+  }
+
+  return {sample, capture, fit};
+}
+
+function poseStep(a, b, mesh) {
+  const xx = a[0] - b[0], yx = a[1] - b[1];
+  const xy = a[2] - b[2], yy = a[3] - b[3];
+  const x = xx * (mesh.bx + mesh.bw / 2) + xy * (mesh.by + mesh.bh / 2) + a[4] - b[4];
+  const y = yx * (mesh.bx + mesh.bw / 2) + yy * (mesh.by + mesh.bh / 2) + a[5] - b[5];
+  return Math.hypot(x, y) + (Math.hypot(xx, yx) * mesh.bw + Math.hypot(xy, yy) * mesh.bh) / 2;
+}
 
 export function bindDeformer(item) {
   const group = item?.part?.group;
@@ -357,8 +535,49 @@ export function bindDeformer(item) {
   const stats = {paths: 0, affine: 0, clips: 0, gradients: 0, writes: 0, unsupported: 0};
   const dx = new Float32Array(mesh.parts.length);
   const dy = new Float32Array(mesh.parts.length);
+  const fitter = poseFitter(mesh);
+  const originalTransform = group.getAttribute('transform');
+  const originalMatrix = transformList(group.transform?.baseVal);
+  let pose = IDENTITY;
   let restored = true;
   let active = true;
+  let lastMotionTime;
+  let contactTime = -Infinity;
+  let filteredSpeed = 0;
+
+  function motionLimit(motion, scale, moved) {
+    if (!Number.isFinite(motion?.nowMs)) return POSE_ERROR_CSS / scale;
+    const now = motion.nowMs;
+    const phase = phaseForFrame(now);
+    const dt = lastMotionTime === undefined ? 16.7 : Math.max(0, Math.min(100, now - lastMotionTime));
+    lastMotionTime = now;
+    if (motion.started) contactTime = now;
+    const speed = motion.active && Number.isFinite(motion.speedCss) ? Math.max(0, motion.speedCss) : 0;
+    filteredSpeed += (speed - filteredSpeed) * (1 - Math.exp(-dt / (speed > filteredSpeed ? 37 : 60)));
+    if (!motion.active) filteredSpeed = 0;
+    if (!motion.active || now - contactTime < PRESS_PREVIEW_MS) return POSE_ERROR_CSS / scale;
+    if (id === 'tail' && motion.tailDodging) {
+      const tailSpeed = moved * scale * 1000 / Math.max(1, dt);
+      const activity = Math.min(1, Math.max(0, (tailSpeed - 24) / 65));
+      return Math.min(MAX_RESIDUAL_WORLD, (POSE_ERROR_CSS + (4 - POSE_ERROR_CSS) * activity) / scale);
+    }
+    // Slow movement gets a small allowance. During rapid motion, only the
+    // scheduled part refreshes near the edge of the full error budget.
+    const slow = Math.min(1, Math.max(0, (filteredSpeed - 14) / 120));
+    const fast = Math.min(1, Math.max(0, (filteredSpeed - 105) / 200));
+    const budget = POSE_ERROR_CSS + slow * 1.35 + fast * 3.30;
+    const stagger = phase === PART_REFRESH_PHASE[id] ? 0.88 : 1;
+    return Math.min(MAX_RESIDUAL_WORLD, (POSE_ERROR_CSS + (budget - POSE_ERROR_CSS) * stagger) / scale);
+  }
+
+  function setPose(matrix) {
+    if (pose === matrix) return 0;
+    pose = matrix;
+    const value = matrix === IDENTITY ? null : matrixText(multiply(originalMatrix, matrix));
+    return Number(useAttribute(group, 'transform', originalTransform, value));
+  }
+
+  const sampleAffine = (world, p) => fitter.sample(world, p, true);
 
   function bindDefinition(element, name, matrix, ancestors) {
     const original = element.getAttribute(name);
@@ -383,7 +602,7 @@ export function bindDeformer(item) {
       stats.gradients++;
       const transform = transformList(copy.gradientTransform?.baseVal);
       const binding = affineBinding(copy, 'gradientTransform', transform,
-        multiply(matrix, transform), mesh, gradientBox(copy));
+        multiply(matrix, transform), mesh, gradientBox(copy), sampleAffine);
       if (binding) work.push(binding);
     }
   }
@@ -399,15 +618,15 @@ export function bindDeformer(item) {
       // individual strands slide across the silhouette during a large dodge.
       const textured = id !== 'tail' && data.length > 6000 && (data.match(/M/g)?.length ?? 0) > 60;
       const box = textured ? shapeBox(element) : null;
-      const bind = box ? affineBinding(element, 'transform', transform, matrix, mesh, box)
-        : pathBinding(element, mesh, matrix);
+      const bind = box ? affineBinding(element, 'transform', transform, matrix, mesh, box, sampleAffine)
+        : pathBinding(element, mesh, matrix, fitter.sample);
       if (bind) {
         work.push(bind);
         stats[box ? 'affine' : 'paths']++;
       } else stats.unsupported++;
     } else if (AFFINE_SHAPES.has(tag)) {
       const box = shapeBox(element);
-      const bind = box && affineBinding(element, 'transform', transform, matrix, mesh, box);
+      const bind = box && affineBinding(element, 'transform', transform, matrix, mesh, box, sampleAffine);
       if (bind) {
         work.push(bind);
         stats.affine++;
@@ -420,26 +639,44 @@ export function bindDeformer(item) {
   }
 
   for (const child of group.children) visit(child, IDENTITY);
+  fitter.capture();
   const api = {
     stats,
-    update(forceStatic = false) {
+    update(forceStatic = false, cssScale = 1, exact = false, motion = null) {
       if (!active) return 0;
+      const scale = Number.isFinite(cssScale) && cssScale > 0 ? cssScale : 1;
+      const trackTail = !forceStatic && !exact && id === 'tail' && motion?.active && motion.tailDodging;
+      let moved = 0;
       let peak = 0;
       if (!forceStatic) {
         for (let i = 0; i < mesh.parts.length; i++) {
           const p = mesh.parts[i];
-          dx[i] = p.x - p.ox;
-          dy[i] = p.y - p.oy;
+          const x = p.x - p.ox, y = p.y - p.oy;
+          if (trackTail) moved = Math.max(moved, Math.abs(x - dx[i]), Math.abs(y - dy[i]));
+          dx[i] = x;
+          dy[i] = y;
           peak = Math.max(peak, Math.abs(dx[i]), Math.abs(dy[i]));
         }
       }
+      const limit = !forceStatic && !exact ? motionLimit(motion, scale, moved) : POSE_ERROR_CSS / scale;
       let writes = 0;
-      if (forceStatic || peak < 0.17) {
-        if (!restored) for (const binding of work) writes += binding.restore();
-        restored = true;
+      if (forceStatic || peak < (exact ? 1e-6 : 0.17)) {
+        writes += setPose(IDENTITY);
+        if (!restored) {
+          for (const binding of work) writes += binding.restore();
+          fitter.capture();
+          restored = true;
+        }
       } else {
-        for (const binding of work) writes += binding.update(dx, dy);
-        restored = false;
+        const next = exact ? null : fitter.fit(dx, dy, limit, id === 'tail' && motion?.tailDodging);
+        if (next) {
+          if (poseStep(next, pose, mesh) * scale >= TRANSFORM_STEP_CSS) writes += setPose(next);
+        } else {
+          writes += setPose(IDENTITY);
+          for (const binding of work) writes += binding.update(dx, dy, exact);
+          fitter.capture(dx, dy);
+          restored = false;
+        }
       }
       stats.writes = writes;
       return writes;

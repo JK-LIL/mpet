@@ -52,6 +52,7 @@ export class SoftMesh {
 
     this.parts = [];
     this.constraints = [];
+    this.pins = [];
     /** 三角单元（面积约束用）：每个格子拆成两个三角形，保持面积不变形 */
     this.triangles = [];
     /** 对指针拖动的敏感度：头发这类"覆盖物"应该少自作主张，多跟着头走 */
@@ -156,13 +157,18 @@ export class SoftMesh {
    * @param {object|null} pointer 手指（有则参与求解，让凹陷每轮都被维持住）
    */
   step(dt, P, pointer = null) {
-    const g = P.gravity;
+    const g = P.gravity * dt * dt;
     const damp = 1 - P.damping;
+    const cap = P.maxSpeed * dt;
+    const capSq = cap * cap;
     const xmax = 1400;
     const ymax = 1000;
+    const pins = this.pins;
+    pins.length = 0;
 
     // ---- Verlet 积分 ----
     for (const p of this.parts) {
+      if (p.pinWeight > 0) pins.push(p);
       if (p.pinWeight >= 1) {
         p.px = p.x;
         p.py = p.y;
@@ -171,16 +177,16 @@ export class SoftMesh {
       let vx = (p.x - p.px) * damp;
       let vy = (p.y - p.py) * damp;
       // 限速，防止拖拽后飞出去
-      const sp = Math.hypot(vx, vy);
-      const cap = P.maxSpeed * dt;
-      if (sp > cap) {
+      // 正常网格用平方距离比较，只在需要限速时计算长度。
+      if (vx * vx + vy * vy > capSq || cap < 0) {
+        const sp = Math.hypot(vx, vy);
         vx *= cap / sp;
         vy *= cap / sp;
       }
       p.px = p.x;
       p.py = p.y;
       p.x += vx;
-      p.y += vy + g * dt * dt;
+      p.y += vy + g;
       // 边界夹住，避免网格跑到画面外
       p.x = clamp(p.x, -400, xmax);
       p.y = clamp(p.y, -400, ymax);
@@ -188,8 +194,11 @@ export class SoftMesh {
 
     // ---- 约束迭代 ----
     const iters = P.iterations;
+    const struct = Math.min(1, P.kStruct * this.kScale);
+    const shear = Math.min(1, P.kShear * this.kScale);
+    const bend = Math.min(1, P.kBend * this.kScale);
     for (let it = 0; it < iters; it++) {
-      this._solveDistance(P);
+      this._solveDistance(struct, shear, bend);
       this._solveAreas(P);
       this._solvePins();
     }
@@ -222,53 +231,49 @@ export class SoftMesh {
   /** 把质点限制在距目标位姿一定范围内 */
   _clampToTarget(P) {
     const lim = Math.max(1, P.maxPush * (this.clampScale ?? 1));
+    const limSq = lim * lim;
     for (const p of this.parts) {
       const dx = p.x - p.tx;
       const dy = p.y - p.ty;
-      const d = Math.hypot(dx, dy);
-      if (d > lim) {
-        const s = lim / d;
+      if (dx * dx + dy * dy > limSq) {
+        const s = lim / Math.hypot(dx, dy);
         p.x = p.tx + dx * s;
         p.y = p.ty + dy * s;
       }
     }
   }
 
-  _solveDistance(P) {
+  _solveDistance(struct, shear, bend) {
     const parts = this.parts;
     const cs = this.constraints;
     for (let k = 0; k < cs.length; k++) {
       const c = cs[k];
+      const w = c.kind === 's' ? struct : c.kind === 'x' ? shear : bend;
+      if (w <= 0) continue;
       const a = parts[c.i];
       const b = parts[c.j];
-
-      let w = c.kind === 's' ? P.kStruct : c.kind === 'x' ? P.kShear : P.kBend;
-      w *= this.kScale;
-      if (w > 1) w = 1;
-      if (w <= 0) continue;
-
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      const d = Math.hypot(dx, dy) || 1e-6;
-      const diff = (d - c.rest) / d * w;
-
       const wa = a.pinWeight >= 1 ? 0 : 1 - a.pinWeight;
       const wb = b.pinWeight >= 1 ? 0 : 1 - b.pinWeight;
       const wsum = wa + wb;
       if (wsum <= 0) continue;
 
-      const ax = dx * diff * (wa / wsum);
-      const ay = dy * diff * (wa / wsum);
-      const bx = dx * diff * (wb / wsum);
-      const by = dy * diff * (wb / wsum);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      // 世界坐标有界，不需要 hypot 的溢出/下溢保护。
+      const d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+      const diff = (d - c.rest) / d * w;
+      const daX = dx * diff;
+      const daY = dy * diff;
 
       if (wa > 0) {
-        a.x += ax;
-        a.y += ay;
+        const share = wa / wsum;
+        a.x += daX * share;
+        a.y += daY * share;
       }
       if (wb > 0) {
-        b.x -= bx;
-        b.y -= by;
+        const share = wb / wsum;
+        b.x -= daX * share;
+        b.y -= daY * share;
       }
     }
   }
@@ -335,8 +340,7 @@ export class SoftMesh {
   }
 
   _solvePins() {
-    for (const p of this.parts) {
-      if (p.pinWeight <= 0) continue;
+    for (const p of this.pins) {
       const w = Math.min(1, p.pinWeight);
       p.x += (p.ox - p.x) * w;
       p.y += (p.oy - p.y) * w;

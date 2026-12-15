@@ -25,18 +25,26 @@ html, body {
   inset: 0;
   display: grid;
   place-items: center;
+  touch-action: none;
+  cursor: grab;
 }
+.wrap:active { cursor: grabbing; }
 
 #stage {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  touch-action: none;
-  cursor: grab;
-  pointer-events: all;
+  pointer-events: none;
+  overflow: visible;
+  will-change: transform;
 }
-#stage:active { cursor: grabbing; }
+
+#stage [data-mera-breath] > [data-part],
+#stage [data-mera-breath] > [data-expr-runtime="mouth"] {
+  will-change: transform;
+  transform-origin: 0 0;
+}
 
 /* 调试层与舞台对齐，手势统一由舞台接收。 */
 #overlay {
@@ -48,6 +56,19 @@ html, body {
   z-index: 1;
 }
 #overlay .is-hidden { display: none; }
+#pointerOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 144px;
+  height: 144px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+#pointerOverlay.is-hidden { display: none; }
 #meshOverlay {
   fill: none;
   stroke: rgba(120, 70, 190, 0.35);
@@ -86,8 +107,21 @@ html, body {
   background: rgba(255, 255, 255, 0.55);
   padding: 4px 9px;
   border-radius: 999px;
-  backdrop-filter: blur(6px);
+  max-width: calc(100% - 28px);
+  pointer-events: none;
 }
+#btnFpsSample {
+  min-height: 32px;
+  margin-left: 4px;
+  border-color: var(--accent);
+  color: var(--ink);
+  pointer-events: auto;
+}
+#fpsSampleResult {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#fpsSampleResult:empty { display: none; }
 
 #panel {
   position: absolute;
@@ -102,7 +136,6 @@ html, body {
   background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: 0 12px 34px rgba(80, 50, 130, 0.14);
-  backdrop-filter: blur(12px);
   overflow: hidden;
   transition: opacity .25s ease;
 }
@@ -272,7 +305,6 @@ button.on {
   color: #6d5b8a;
   font-size: 12.5px;
   letter-spacing: .04em;
-  backdrop-filter: blur(8px);
   transition: opacity .6s;
   pointer-events: none;
 }

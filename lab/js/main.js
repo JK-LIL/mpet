@@ -5,7 +5,7 @@
 import {DEFAULTS, SCHEMA} from './config.js';
 import {clamp} from './util.js';
 import {loadParts} from './loader.js';
-import {buildScene, sampleDisp} from './scene.js';
+import {buildScene, sampleDisp, sampleStencil} from './scene.js';
 import {createSVGRenderer} from './svg-render.js';
 import {Reactions, TailDodge, TailRub} from './reactions.js';
 
@@ -66,8 +66,12 @@ const stage = document.getElementById('stage');
 const overlay = document.getElementById('overlay');
 const overlayWorld = document.getElementById('overlayWorld');
 const meshOverlay = document.getElementById('meshOverlay');
+const pointerOverlay = document.getElementById('pointerOverlay');
 const pointerRing = document.getElementById('pointerRing');
 const svgRenderer = createSVGRenderer(stage);
+const workspace = stage.parentElement;
+let stageRect = null;
+let stageViewBox = '';
 
 /**
  * 摄像机：世界坐标 1280×900，屏幕可以是任意比例。
@@ -79,15 +83,18 @@ const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H, availW: W};
 function fitCamera() {
   if (!scene) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const rect = stage.getBoundingClientRect();
+  // 舞台 SVG 可能由渲染器做 CSS 合成，输入坐标基准取无变换容器。
+  const rect = stageRect = workspace.getBoundingClientRect();
   const cssW = rect.width || W;
   const cssH = rect.height || H;
   cam.dpr = dpr;
   cam.cw = Math.round(cssW * dpr);
   cam.ch = Math.round(cssH * dpr);
   const viewBox = `0 0 ${cam.cw} ${cam.ch}`;
-  if (stage.getAttribute('viewBox') !== viewBox) stage.setAttribute('viewBox', viewBox);
-  if (overlay.getAttribute('viewBox') !== viewBox) overlay.setAttribute('viewBox', viewBox);
+  if (viewBox !== stageViewBox) {
+    stage.setAttribute('viewBox', viewBox);
+    stageViewBox = viewBox;
+  }
 
   // 角色包围盒（各部件 bounds 的并集）
   let x0 = 1e9;
@@ -318,13 +325,15 @@ function breathPivot() {
   return {x: b.x + b.w * 0.5, y: b.y + b.h * 0.62};
 }
 
-function driveFollowers(item, bodyItem) {
+const followerDisp = {x: 0, y: 0};
+
+function driveFollowers(item) {
   const mesh = item.mesh;
   const followBase = item.followWeight ?? P[item.followCfg] ?? 0.5;
   const lag = item.tipCfg ? P[item.tipCfg] ?? 0 : 0;
 
   for (const p of mesh.parts) {
-    const d = sampleDisp(bodyItem.mesh, p.ox, p.oy);
+    const d = sampleStencil(p.bodyStencil, followerDisp);
     const t = p.rootT ?? 0; // 0 根 1 尖
     const w = followBase * (1 - t * lag);
     p.tx = p.ox + d.x;
@@ -341,27 +350,34 @@ function driveFollowers(item, bodyItem) {
  *   - 耳朵中间没有颜料，所以同一张网格可以直接分左右两半各自转。
  */
 const EAR_SPLIT_X = 364;
-function driveEars(item, bodyItem) {
+function driveEars(item) {
   const mesh = item.mesh;
   const followBase = item.followWeight ?? P[item.followCfg] ?? 0.5;
   const lag = item.tipCfg ? P[item.tipCfg] ?? 0 : 0;
   const foldScale = P.earFold ?? 1;
+  const foldL = clamp(mood.earL * foldScale, -0.5, 1.7);
+  const foldR = clamp(mood.earR * foldScale, -0.5, 1.7);
+  // 左耳负角 = 往左下方折，右耳正角 = 往右下方折。
+  const angleL = -foldL * 0.36;
+  const angleR = foldR * 0.36;
+  const csL = Math.cos(angleL);
+  const csR = Math.cos(angleR);
+  const snL = Math.sin(angleL);
+  const snR = Math.sin(angleR);
 
   for (const p of mesh.parts) {
     const left = p.ox < EAR_SPLIT_X;
-    const fold = clamp((left ? mood.earL : mood.earR) * foldScale, -0.5, 1.7);
-    const pivot = left ? {x: 304, y: 344} : {x: 424, y: 344};
-    // 左耳负角 = 往左下方折，右耳正角 = 往右下方折。
-    const angle = (left ? -1 : 1) * fold * 0.36;
-    const cs = Math.cos(angle);
-    const sn = Math.sin(angle);
-    const dx = p.ox - pivot.x;
-    const dy = p.oy - pivot.y;
+    const fold = left ? foldL : foldR;
+    const pivotX = left ? 304 : 424;
+    const cs = left ? csL : csR;
+    const sn = left ? snL : snR;
+    const dx = p.ox - pivotX;
+    const dy = p.oy - 344;
     const amount = Math.max(0, fold); // 负折（尾巴模式下竖耳）不额外挪位置
-    const fx = pivot.x + dx * cs - dy * sn + (left ? -5 : 5) * amount;
-    const fy = pivot.y + dx * sn + dy * cs + 9 * amount;
+    const fx = pivotX + dx * cs - dy * sn + (left ? -5 : 5) * amount;
+    const fy = 344 + dx * sn + dy * cs + 9 * amount;
 
-    const d = sampleDisp(bodyItem.mesh, p.ox, p.oy);
+    const d = sampleStencil(p.bodyStencil, followerDisp);
     p.tx = fx + d.x;
     p.ty = fy + d.y;
     const t = p.rootT ?? 0;
@@ -636,9 +652,8 @@ function updatePout(dt, tailScale) {
 /* 输入                                                                */
 /* ------------------------------------------------------------------ */
 
-function toWorld(e, rect = stage.getBoundingClientRect()) {
-  if (!scene) return;
-  if (!rect.width || !rect.height) return;
+function toWorld(e, rect = stageRect) {
+  if (!scene || !rect?.width || !rect.height) return;
   // 取整后的 viewBox 可能与 CSS 尺寸的 DPR 倍略有出入，按实际比例反算。
   const px = (e.clientX - rect.left) * cam.cw / rect.width;
   const py = (e.clientY - rect.top) * cam.ch / rect.height;
@@ -674,12 +689,15 @@ function tailContactAt(x, y) {
   return hitTestAt(x, y)?.id === 'tail';
 }
 
+let newContact = false;
+
 function onDown(e) {
-  if (pointer.id !== null) return;
+  if (pointer.id !== null || (e.target !== workspace && !stage.contains(e.target))) return;
   const w = toWorld(e);
   if (!w) return;
   pointer.id = e.pointerId;
-  stage.setPointerCapture?.(e.pointerId);
+  newContact = true;
+  workspace.setPointerCapture?.(e.pointerId);
   tailRub.reset();
   sampleTailRub(e.clientX, e.clientY, e.timeStamp / 1000, tailContactAt(w.x, w.y));
   pointer.x = pointer.px = w.x;
@@ -702,6 +720,7 @@ function onDown(e) {
 
 function onMove(e) {
   if (pointer.id !== null && e.pointerId !== pointer.id) return;
+  if (pointer.id === null && e.target !== workspace && !stage.contains(e.target)) return;
   const w = toWorld(e);
   if (!w) return;
   const now = performance.now();
@@ -745,14 +764,16 @@ function onUp(e) {
   pointer.lastEventT = 0;
   pointer.lastMoveT = 0;
   try {
-    stage.releasePointerCapture?.(e.pointerId);
+    workspace.releasePointerCapture?.(e.pointerId);
   } catch {}
 }
 
-stage.addEventListener('pointerdown', onDown);
-stage.addEventListener('pointermove', onMove);
-stage.addEventListener('lostpointercapture', onUp);
-stage.addEventListener('contextmenu', (e) => e.preventDefault());
+workspace.addEventListener('pointerdown', onDown);
+workspace.addEventListener('pointermove', onMove);
+workspace.addEventListener('lostpointercapture', onUp);
+workspace.addEventListener('contextmenu', (e) => {
+  if (e.target === workspace || stage.contains(e.target)) e.preventDefault();
+});
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
 
@@ -763,6 +784,37 @@ window.addEventListener('pointercancel', onUp);
 let lastFrameTime = null;
 let fpsStart = null;
 let fpsN = 0;
+const SAMPLE_MS = 5000;
+let fpsSample = null;
+
+function collectFrameSample(now, simulateMs, renderMs) {
+  const sample = fpsSample;
+  if (!sample) return;
+  if (sample.start === null) sample.start = sample.last = now;
+  const interval = now - sample.last;
+  sample.last = now;
+  if (interval > 0) {
+    sample.intervals.push(interval);
+    sample.simulateMs += sample.lastSimulateMs;
+    sample.renderMs += sample.lastRenderMs;
+    if (interval > 25) sample.slowFrames++;
+  }
+  // 该帧的 JS 开销计入随后的 rAF 间隔。
+  sample.lastSimulateMs = simulateMs;
+  sample.lastRenderMs = renderMs;
+  const elapsed = now - sample.start;
+  if (elapsed < SAMPLE_MS) return;
+
+  const intervals = sample.intervals.sort((a, b) => a - b);
+  const count = intervals.length;
+  const fps = count * 1000 / elapsed;
+  const p95 = intervals[Math.ceil(count * 0.95) - 1];
+  fpsSampleResult.textContent = `${fps.toFixed(1)} FPS · P95 ${p95.toFixed(1)} ms · >25 ms ${sample.slowFrames} 帧` +
+    ` · JS 均值 模拟 ${(sample.simulateMs / count).toFixed(2)} / 渲染 ${(sample.renderMs / count).toFixed(2)} ms`;
+  fpsSampleButton.textContent = '再测 5 秒';
+  fpsSampleButton.removeAttribute('aria-disabled');
+  fpsSample = null;
+}
 
 function frame(now) {
   // 帧间真实时间用于 rAF 统计，物理仍限制步长以保护 PBD。
@@ -770,13 +822,17 @@ function frame(now) {
   lastFrameTime = now;
   const dt = Math.min(elapsed, 0.05);
 
+  let simulateMs = 0;
   if (!state.frozen && dt > 0) {
     state.t += dt;
     updateBreath();
     if (state.autoPet) driveAutoPet();
+    const simulateStart = fpsSample ? performance.now() : 0;
     simulate(dt, Math.min(elapsed, 0.25));
+    if (fpsSample) simulateMs = performance.now() - simulateStart;
   }
-  render();
+  render(now);
+  if (fpsSample) collectFrameSample(now, simulateMs, updateMs);
 
   if (fpsStart === null) {
     fpsStart = now;
@@ -848,8 +904,8 @@ function simulate(dt, expressionDt = dt) {
     driveBody(bodyItem);
     for (const it of scene.items) {
       if (!it.dynamic || !it.follow) continue;
-      if (it.id === 'ears') driveEars(it, bodyItem);
-      else driveFollowers(it, bodyItem);
+      if (it.id === 'ears') driveEars(it);
+      else driveFollowers(it);
     }
 
     const livePointer = {
@@ -924,9 +980,23 @@ function isVisible(it) {
 }
 
 let overlayTransform = '';
+let overlayViewBox = '';
+let overlayMeshVisible = false;
+let overlayPointerVisible = false;
+let overlayPointerActive = false;
+let overlayPointerTransform = '';
+let overlayPointerStrokeScale = 0;
 
-function render() {
+// 只影响部件绘制近似，物理和触摸仍逐帧按原网格计算。
+const motion = {nowMs: 0, active: false, started: false, speedCss: 0, tailDodging: false};
+function render(now = performance.now()) {
   if (!scene) return;
+  motion.nowMs = now;
+  motion.started = pointer.active && (newContact || !motion.active);
+  newContact = false;
+  motion.active = pointer.active;
+  motion.speedCss = pointer.active ? Math.max(0, mood.cssSpeed) : 0;
+  motion.tailDodging = tailDodge.amount > 0.01 || pointer.zone === 'tail';
   const t0 = performance.now();
   const pv = breathPivot();
   const items = scene.items;
@@ -937,7 +1007,9 @@ function render() {
     cam,
     breathScale,
     breathPivot: pv,
-    forceStatic: !!DEBUG.static,
+    forceStatic: DEBUG.static,
+    exact: !!DEBUG.probe || DEBUG.static,
+    motion,
     alpha: eyeFx.alpha,
     squash: eyeFx.squash,
     mood,
@@ -950,26 +1022,58 @@ function render() {
 
 function updateOverlay(pv) {
   const showPointer = pointer.active || pointer.press > 0.02;
-  meshOverlay.classList.toggle('is-hidden', !state.showMesh);
-  pointerRing.classList.toggle('is-hidden', !showPointer);
+  if (state.showMesh !== overlayMeshVisible) {
+    overlayMeshVisible = state.showMesh;
+    meshOverlay.classList.toggle('is-hidden', !overlayMeshVisible);
+  }
+  if (showPointer !== overlayPointerVisible) {
+    overlayPointerVisible = showPointer;
+    pointerOverlay.classList.toggle('is-hidden', !overlayPointerVisible);
+  }
   if (!state.showMesh && !showPointer) return;
 
-  // 与内容层使用相同的变换顺序，呼吸作用于世界坐标，再由相机映射到 viewBox。
+  // 两个诊断层都沿用舞台的世界→viewBox 变换。
   const s = cam.s * breathScale;
   const dx = cam.tx + cam.s * pv.x * (1 - breathScale);
   const dy = cam.ty + cam.s * pv.y * (1 - breathScale);
-  const transform = `matrix(${s} 0 0 ${s} ${dx} ${dy})`;
-  if (transform !== overlayTransform) {
-    overlayWorld.setAttribute('transform', transform);
-    overlayTransform = transform;
+  if (state.showMesh) {
+    if (stageViewBox !== overlayViewBox) {
+      overlay.setAttribute('viewBox', stageViewBox);
+      overlayViewBox = stageViewBox;
+    }
+    const transform = `matrix(${s} 0 0 ${s} ${dx} ${dy})`;
+    if (transform !== overlayTransform) {
+      overlayWorld.setAttribute('transform', transform);
+      overlayTransform = transform;
+    }
+    drawMeshOverlay();
   }
 
-  if (state.showMesh) drawMeshOverlay();
   if (showPointer) {
-    pointerRing.setAttribute('cx', pointer.x);
-    pointerRing.setAttribute('cy', pointer.y);
-    pointerRing.setAttribute('r', fingerRadius());
-    pointerRing.classList.toggle('is-active', pointer.active);
+    // 只合成这张小 SVG，网格隐藏时整屏 SVG 无需重绘。
+    const ratioX = stageRect.width / cam.cw;
+    const ratioY = stageRect.height / cam.ch;
+    const strokeScale = 64 / fingerRadius();
+    const sx = s * ratioX / strokeScale;
+    const sy = s * ratioY / strokeScale;
+    const x = (dx + pointer.x * s) * ratioX - 72 * sx;
+    const y = (dy + pointer.y * s) * ratioY - 72 * sy;
+    const transform = `matrix(${sx},0,0,${sy},${x},${y})`;
+    if (transform !== overlayPointerTransform) {
+      pointerOverlay.style.transform = transform;
+      overlayPointerTransform = transform;
+    }
+    if (strokeScale !== overlayPointerStrokeScale) {
+      const dash = 4 * strokeScale;
+      const gap = 5 * strokeScale;
+      pointerRing.style.strokeWidth = 1.2 * strokeScale;
+      pointerRing.style.strokeDasharray = `${dash} ${gap}`;
+      overlayPointerStrokeScale = strokeScale;
+    }
+    if (pointer.active !== overlayPointerActive) {
+      overlayPointerActive = pointer.active;
+      pointerRing.classList.toggle('is-active', overlayPointerActive);
+    }
   }
 }
 
@@ -999,7 +1103,9 @@ function drawMeshOverlay() {
 /* UI                                                                  */
 /* ------------------------------------------------------------------ */
 
-const hud = document.getElementById('hud');
+const hud = document.getElementById('hudText');
+const fpsSampleButton = document.getElementById('btnFpsSample');
+const fpsSampleResult = document.getElementById('fpsSampleResult');
 const panel = document.getElementById('panelBody');
 const zoomInput = document.getElementById('viewZoom');
 const zoomValue = document.getElementById('viewZoomValue');
@@ -1173,6 +1279,15 @@ function setViewZoom(value) {
 }
 
 function wireButtons() {
+  fpsSampleButton.disabled = false;
+  fpsSampleButton.addEventListener('click', () => {
+    if (fpsSample) return;
+    fpsSample = {start: null, last: null, intervals: [], simulateMs: 0, renderMs: 0, slowFrames: 0};
+    fpsSampleButton.textContent = '采样中，可继续摸';
+    fpsSampleButton.setAttribute('aria-disabled', 'true');
+    fpsSampleResult.textContent = '';
+  });
+
   zoomInput.addEventListener('input', () => setViewZoom(zoomInput.valueAsNumber));
   const resetZoom = () => setViewZoom(DEFAULTS.viewZoom);
   zoomInput.addEventListener('dblclick', resetZoom);

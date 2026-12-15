@@ -38,15 +38,16 @@ async function structure(page) {
   return data;
 }
 
-// Sample SVG path geometry in each part's own coordinate system. Camera and
-// breathing transforms cancel, so pure view or whole-part motion cannot pass.
+// Measure paths in the breathing group's space so camera and breathing cancel
+// while transforms on a part or any of its descendants remain visible.
 async function geometry(page, ids, continuousOnly = false) {
   return page.evaluate(({ ids, continuousOnly }) => {
     const m = window.__mera;
+    const breath = document.querySelector('#stage [data-mera-breath]');
+    const inverse = breath.getScreenCTM().inverse();
     const result = {};
     for (const id of ids) {
-      const group = document.querySelector(`#stage g[data-part="${id}"]`);
-      const inverse = group.getCTM().inverse();
+      const group = breath.querySelector(`g[data-part="${id}"]`);
       const paths = Array.from(group.querySelectorAll('path')).filter(el => !el.closest('defs, clipPath, mask'));
       const continuous = continuousOnly ? paths.filter(el => (el.getAttribute('d').match(/[Mm]/g) || []).length === 1) : paths;
       const selected = continuous.filter((_, i) => i % Math.max(1, Math.floor(continuous.length / 70)) === 0);
@@ -54,7 +55,7 @@ async function geometry(page, ids, continuousOnly = false) {
       for (const el of selected) {
         const length = el.getTotalLength();
         if (length <= 0) continue;
-        const matrix = inverse.multiply(el.getCTM());
+        const matrix = inverse.multiply(el.getScreenCTM());
         for (const fraction of [0, 0.27, 0.63, 0.91]) {
           const p = el.getPointAtLength(length * fraction).matrixTransform(matrix);
           points.push([p.x, p.y]);
@@ -62,11 +63,21 @@ async function geometry(page, ids, continuousOnly = false) {
       }
       const item = m.scene.items.find(it => it.id === id);
       const mesh = item?.mesh?.parts ?? [];
+      const box = group.getBBox();
+      const groupMatrix = inverse.multiply(group.getScreenCTM());
+      const corners = [
+        [box.x, box.y], [box.x + box.width, box.y],
+        [box.x, box.y + box.height], [box.x + box.width, box.y + box.height],
+      ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(groupMatrix));
+      const xs = corners.map(p => p.x);
+      const ys = corners.map(p => p.y);
+      const left = Math.min(...xs);
+      const top = Math.min(...ys);
       result[id] = {
         pathCount: paths.length, points,
         invalid: points.filter(p => !p.every(Number.isFinite)).length + mesh.filter(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)).length,
         meshMax: Math.max(0, ...mesh.map(p => Math.hypot(p.x - p.ox, p.y - p.oy))),
-        bounds: (() => { const b = group.getBBox(); return [b.x, b.y, b.width, b.height]; })(),
+        bounds: [left, top, Math.max(...xs) - left, Math.max(...ys) - top],
       };
     }
     return result;
@@ -152,7 +163,7 @@ async function nativeCases(context, url, folder, check, { open, makeInput, mobil
   const ids = ['body', 'ears', 'chest-ruff', 'tail', 'hair-wings'];
   const ready = { set: 'breathAmp:0' };
   await check('SVG DOM、部件、引用及无 Canvas/WebGL', () => open(context, url, {}, structure));
-  await check('按压改变部件实际 SVG 路径并回弹', async () => {
+  await check('按压改变实际 SVG 几何并回弹', async () => {
     const before = await open(context, url, { ...ready, probe: 'idle', steps: 1, static: 1 }, page => geometry(page, ids));
     const pressed = await open(context, url, { ...ready, probe: 'press', steps: 90, px: 375, py: 350 }, async page => {
       await page.screenshot({ path: path.join(folder, 'geometry-pressed.png'), scale: 'css' });
@@ -161,7 +172,8 @@ async function nativeCases(context, url, folder, check, { open, makeInput, mobil
     const delta = compareGeometry(before, pressed);
     for (const id of ['body', 'ears', 'chest-ruff']) assert(delta[id].max > 0.25 && delta[id].local > 0.1, `${id}: ${JSON.stringify(delta[id])}`);
     const tail = await open(context, url, { ...ready, probe: 'tail', steps: 60 }, page => geometry(page, ids));
-    assert(compareGeometry(before, tail).tail.local > 2, '躲尾只更新了状态，没有更新 SVG 局部几何');
+    const tailDelta = compareGeometry(before, tail).tail;
+    assert(tailDelta.local > 2, '躲尾只更新了状态，没有更新 SVG 局部几何');
     const released = await open(context, url, { ...ready, probe: 'rub', steps: 90, release: 150 }, async page => {
       assert(await page.evaluate(() => !window.__mera.pointer.active && window.__mera.mood.pout < 0.1));
       return geometry(page, ids);
@@ -263,7 +275,87 @@ async function nativeCases(context, url, folder, check, { open, makeInput, mobil
     assert(tail.pout < 0.05 && tail.tail < 0.05 && head.eyes < 0.1 && head.fast < 0.1);
     return { tail, head };
   });
+  if (new URL(url).protocol === 'file:') {
+    await check('离线实测 5 秒 rAF，采样期间仍可按压和移动', () =>
+      open(context, url, ready, page => checkFpsSample(page, makeInput, mobile)));
+  }
   if (mobile) await mobileCases(context, url, folder, check, open, makeInput);
+}
+
+async function checkFpsSample(page, makeInput, mobile) {
+  const button = page.locator('#btnFpsSample');
+  const input = await makeInput(page, mobile);
+  await page.evaluate(() => {
+    const button = document.querySelector('#btnFpsSample');
+    const output = document.querySelector('#fpsSampleResult');
+    button.addEventListener('click', event => {
+      const sample = window.qaFpsSample = { trusted: event.isTrusted, started: performance.now(), timestamps: [] };
+      requestAnimationFrame(function record(timestamp) {
+        sample.timestamps.push(timestamp);
+        if (output.textContent.trim() && !button.hasAttribute('aria-disabled')) {
+          sample.elapsedMs = performance.now() - sample.started;
+          sample.result = output.textContent.trim();
+        } else {
+          requestAnimationFrame(record);
+        }
+      });
+    }, { capture: true, once: true });
+  });
+  if (mobile) await button.tap();
+  else await button.click();
+  assert.equal(await button.getAttribute('aria-disabled'), 'true', '5 秒采样按钮未进入采样状态');
+  assert.equal((await page.locator('#fpsSampleResult').textContent()).trim(), '', '采样刚开始就显示了结果');
+
+  const pointerState = () => page.evaluate(() => {
+    const pointer = window.__mera.pointer;
+    return {
+      sampling: document.querySelector('#btnFpsSample').getAttribute('aria-disabled') === 'true',
+      active: pointer.active, zone: pointer.zone, x: pointer.x, y: pointer.y, press: pointer.press,
+      captured: pointer.id !== null && document.querySelector('.wrap').hasPointerCapture(pointer.id),
+    };
+  });
+  await input.down([375, 350]);
+  let pressed, moved;
+  try {
+    await page.waitForFunction(() => {
+      const p = window.__mera.pointer;
+      return p.active && p.zone !== 'none' && p.press > 0.1;
+    }, null, { timeout: 2500 });
+    pressed = await pointerState();
+    assert(pressed.sampling && pressed.captured, JSON.stringify(pressed));
+    await input.move([403, 360]);
+    await page.waitForFunction(({ x, y }) => {
+      const p = window.__mera.pointer;
+      return p.active && Math.hypot(p.x - x, p.y - y) > 5;
+    }, { x: pressed.x, y: pressed.y }, { timeout: 1500 });
+    moved = await pointerState();
+    assert(moved.sampling && moved.active && moved.captured, JSON.stringify({ pressed, moved }));
+  } finally {
+    await input.up();
+  }
+  const released = await pointerState();
+  assert(released.sampling && !released.active && !released.captured, JSON.stringify(released));
+
+  await page.waitForFunction(() => window.qaFpsSample?.result, null, { timeout: 20000 });
+  const sample = await page.evaluate(() => window.qaFpsSample);
+  const intervals = sample.timestamps.slice(1).map((timestamp, i) => timestamp - sample.timestamps[i]);
+  const duration = sample.timestamps.at(-1) - sample.timestamps[0];
+  assert(sample.trusted && sample.elapsedMs >= 4900 && duration >= 4900 && intervals.length > 0 &&
+    intervals.every(ms => ms > 0), JSON.stringify(sample));
+  const frames = intervals.length;
+  const fps = 1000 * frames / duration;
+  const p95Ms = intervals.slice().sort((a, b) => a - b)[Math.ceil(frames * 0.95) - 1];
+  const slowFrames = intervals.filter(ms => ms > 25).length;
+  const match = sample.result.match(/^(\d+\.\d) FPS · P95 (\d+\.\d) ms · >25 ms (\d+) 帧 · JS 均值 模拟 (\d+\.\d{2}) \/ 渲染 (\d+\.\d{2}) ms$/);
+  assert(match, `5 秒采样输出格式异常 ${sample.result}`);
+  const [uiFps, uiP95Ms, uiSlowFrames, simulateMs, renderMs] = match.slice(1).map(Number);
+  const measured = { frames, fps, p95Ms, slowFrames, duration, elapsedMs: sample.elapsedMs };
+  assert(Math.abs(uiFps - fps) <= Math.max(0.5, fps * 0.02) &&
+    Math.abs(uiP95Ms - p95Ms) <= 1 && Math.abs(uiSlowFrames - slowFrames) <= 1 &&
+    simulateMs > 0 && renderMs > 0, JSON.stringify({ result: sample.result, measured }));
+  assert.equal(await button.getAttribute('aria-disabled'), null);
+  assert.match(await button.textContent(), /再测\s*5\s*秒/);
+  return { result: sample.result, measured, interaction: { pressed, moved, released } };
 }
 
 async function mobileCases(context, url, folder, check, open, makeInput) {
@@ -446,10 +538,11 @@ async function installRubTrace(page) {
 async function watchPointer(page) {
   await page.evaluate(() => {
     window.qaPointer = [];
+    const workspace = document.querySelector('.wrap');
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'pointercancel']) {
-      document.querySelector('#stage').addEventListener(type, event => {
+      workspace.addEventListener(type, event => {
         window.qaPointer.push({ type, trusted: event.isTrusted, pointer: event.pointerType, time: event.timeStamp });
-      });
+      }, { capture: true });
     }
   });
   return async () => {

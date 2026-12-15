@@ -29,20 +29,23 @@ import {MESH_CELL} from './config.js';
 
 /** 在软体网格上双线性采样位移场 */
 export function sampleDisp(mesh, x, y) {
+  return sampleStencil(dispStencil(mesh, x, y));
+}
+
+function dispStencil(mesh, x, y) {
   const fx = (x - mesh.bx) / mesh.dx;
   const fy = (y - mesh.by) / mesh.dy;
-  const c0 = Math.max(0, Math.min(mesh.cols - 1, Math.floor(fx)));
-  const r0 = Math.max(0, Math.min(mesh.rows - 1, Math.floor(fy)));
-  const c1 = Math.min(mesh.cols, c0 + 1);
-  const r1 = Math.min(mesh.rows, r0 + 1);
-  const tx = Math.max(0, Math.min(1, fx - c0));
-  const ty = Math.max(0, Math.min(1, fy - r0));
+  const col = Math.max(0, Math.min(mesh.cols - 1, Math.floor(fx)));
+  const row = Math.max(0, Math.min(mesh.rows - 1, Math.floor(fy)));
+  const tx = Math.max(0, Math.min(1, fx - col));
+  const ty = Math.max(0, Math.min(1, fy - row));
+  const stride = mesh.cols + 1;
+  const i = row * stride + col;
+  const {parts} = mesh;
+  return {p00: parts[i], p10: parts[i + 1], p01: parts[i + stride], p11: parts[i + stride + 1], tx, ty};
+}
 
-  const idx = (c, r) => r * (mesh.cols + 1) + c;
-  const p00 = mesh.parts[idx(c0, r0)];
-  const p10 = mesh.parts[idx(c1, r0)];
-  const p01 = mesh.parts[idx(c0, r1)];
-  const p11 = mesh.parts[idx(c1, r1)];
+export function sampleStencil({p00, p10, p01, p11, tx, ty}, out = {}) {
 
   const dx =
     (p00.x - p00.ox) * (1 - tx) * (1 - ty) +
@@ -55,7 +58,9 @@ export function sampleDisp(mesh, x, y) {
     (p01.y - p01.oy) * (1 - tx) * ty +
     (p11.y - p11.oy) * tx * ty;
 
-  return {x: dx, y: dy};
+  out.x = dx;
+  out.y = dy;
+  return out;
 }
 
 const FACE_FOLLOW = {followWeight: 0.86, touch: 0.25, pressScale: 0.3, kScale: 2.2, clampScale: 0.55};
@@ -142,7 +147,11 @@ export function buildScene(parts, P, quality = 1) {
       dist.set(p, d);
       if (d > maxDist) maxDist = d;
     }
-    for (const p of mesh.parts) p.rootT = Math.min(1, dist.get(p) / maxDist);
+    for (const p of mesh.parts) {
+      p.rootT = Math.min(1, dist.get(p) / maxDist);
+      // 父级采样始终使用这颗质点的静止坐标，单元和插值权重可一次求出。
+      p.bodyStencil = dispStencil(bodyItem.mesh, p.ox, p.oy);
+    }
 
     if (f.pinBottom) {
       const pb = f.pinBottom;

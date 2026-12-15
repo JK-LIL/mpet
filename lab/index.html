@@ -13,13 +13,19 @@
   <svg id="overlay" viewBox="0 0 1280 900" preserveAspectRatio="none" aria-hidden="true">
     <g id="overlayWorld">
       <path id="meshOverlay" class="is-hidden"/>
-      <circle id="pointerRing" class="is-hidden"/>
     </g>
+  </svg>
+  <svg id="pointerOverlay" class="is-hidden" viewBox="0 0 144 144" aria-hidden="true">
+    <circle id="pointerRing" cx="72" cy="72" r="64"/>
   </svg>
 
   <div id="loading">正在加载部件…</div>
 
-  <div id="hud">—</div>
+  <div id="hud">
+    <span id="hudText">—</span>
+    <button id="btnFpsSample" type="button" disabled>实测 5 秒</button>
+    <output id="fpsSampleResult" aria-live="polite"></output>
+  </div>
 
   <div id="panel">
     <header>

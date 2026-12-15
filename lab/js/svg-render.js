@@ -7,11 +7,30 @@ function setAttribute(element, name, value) {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
+// 等半径的 CSS 高斯模糊可在部件做仿射运动时复用合成结果。
+function useCompositedBlur(group) {
+  for (const element of group.querySelectorAll('[filter]')) {
+    if (element.style.filter) continue;
+    const id = element.getAttribute('filter').match(/^url\(#([^\s)]+)\)$/)?.[1];
+    const filter = id && group.ownerDocument.getElementById(id);
+    if (filter?.localName !== 'filter' || filter.children.length !== 1 ||
+        filter.getAttribute('color-interpolation-filters') !== 'sRGB' ||
+        filter.hasAttribute('primitiveUnits') || filter.hasAttribute('href')) continue;
+    const blur = filter.firstElementChild;
+    if (blur.localName !== 'feGaussianBlur' || blur.attributes.length !== 1 ||
+        !blur.hasAttribute('stdDeviation')) continue;
+    const x = blur.stdDeviationX.baseVal;
+    if (x > 0 && x === blur.stdDeviationY.baseVal) element.style.filter = `blur(${x}px)`;
+  }
+}
+
 /** 在加载器挂载的场景上更新 SVG 几何、视图与显隐。 */
 export function createSVGRenderer(stage) {
   let camera = null;
   let breath = null;
   let groups = [];
+  let lastBreathScale;
+  let lastBreathOrigin;
   let lastQuality;
   const deformers = new Map();
   const faceItems = new Map();
@@ -36,12 +55,13 @@ export function createSVGRenderer(stage) {
     lastQuality = undefined;
   }
 
-  function render({items, cam, breathScale, breathPivot, forceStatic = false, alpha, squash, mood, P, quality, only}) {
+  function render({items, cam, breathScale, breathPivot, forceStatic = false, exact = false, motion, alpha, squash, mood, P, quality, only}) {
     if (!camera || camera.parentNode !== stage) {
       clear();
       camera = stage.querySelector(':scope > [data-mera-camera]');
       breath = camera?.querySelector(':scope > [data-mera-breath]');
       groups = breath ? Array.from(breath.children) : [];
+      for (const group of groups) useCompositedBlur(group);
     }
     if (!breath) return;
     if (lastQuality !== quality && lastQuality !== undefined) clear();
@@ -49,7 +69,16 @@ export function createSVGRenderer(stage) {
 
     setAttribute(stage, 'viewBox', `0 0 ${cam.cw} ${cam.ch}`);
     setAttribute(camera, 'transform', `translate(${cam.tx} ${cam.ty}) scale(${cam.s})`);
-    setAttribute(breath, 'transform', `translate(${breathPivot.x} ${breathPivot.y}) scale(${breathScale}) translate(${-breathPivot.x} ${-breathPivot.y})`);
+    // 把世界坐标的呼吸原点投影到 SVG 根的 CSS 盒，内层 SVG 坐标不必每帧失效。
+    const origin = `${(cam.tx + cam.s * breathPivot.x) / cam.cw * 100}% ${(cam.ty + cam.s * breathPivot.y) / cam.ch * 100}%`;
+    if (lastBreathOrigin !== origin) {
+      stage.style.transformOrigin = origin;
+      lastBreathOrigin = origin;
+    }
+    if (lastBreathScale !== breathScale) {
+      stage.style.transform = `scale(${breathScale}) translateZ(0)`;
+      lastBreathScale = breathScale;
+    }
 
     const shown = new Set();
     let faceChanged = false;
@@ -77,7 +106,7 @@ export function createSVGRenderer(stage) {
       }
       if (forceStatic && state.static) continue;
       if (!forceStatic && !visible) continue;
-      state.deformer.update(forceStatic);
+      state.deformer.update(forceStatic, cam.s / cam.dpr, exact, motion);
       state.static = forceStatic;
     }
     if (faceChanged) {
