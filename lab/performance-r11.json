@@ -1,0 +1,504 @@
+[
+  {
+    "bundle": "/root/work/mpet/dist/mera-r10.html",
+    "sha256": "269e94664fa22d01c8d6893aaaf1d3a82ccb08cbe087b773798082ae5023ea74",
+    "viewport": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 2,
+      "isMobile": true,
+      "hasTouch": true,
+      "offline": true
+    },
+    "sampleMs": 5000,
+    "browser": "153.0.8010.12",
+    "cases": [
+      {
+        "mode": "idle",
+        "ok": true,
+        "fps": 17.74,
+        "p95Ms": 83.2,
+        "slowFrames": 89,
+        "eyesPeak": 0,
+        "frameCount": 89,
+        "physicsSeconds": 4.45,
+        "renderedPoses": 90,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchMove": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchEnd": {
+              "sent": 0,
+              "acknowledged": 0
+            }
+          },
+          "delivered": {},
+          "inWindow": {},
+          "coalescedInWindow": 0,
+          "activeFrames": 0,
+          "pointerTravel": 0,
+          "zones": {},
+          "touchSamples": 0,
+          "touchHits": 0,
+          "touchParts": {},
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      },
+      {
+        "mode": "auto",
+        "ok": true,
+        "fps": 16.15,
+        "p95Ms": 83.4,
+        "slowFrames": 81,
+        "eyesPeak": 0,
+        "frameCount": 81,
+        "physicsSeconds": 4.05,
+        "renderedPoses": 82,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchMove": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchEnd": {
+              "sent": 0,
+              "acknowledged": 0
+            }
+          },
+          "delivered": {},
+          "inWindow": {},
+          "coalescedInWindow": 0,
+          "activeFrames": 82,
+          "pointerTravel": 234.25,
+          "zones": {
+            "head": 82
+          },
+          "touchSamples": 0,
+          "touchHits": 0,
+          "touchParts": {},
+          "autoHits": 82,
+          "autoParts": {
+            "hair-wings": 29,
+            "hair-locks": 53
+          }
+        }
+      },
+      {
+        "mode": "slow",
+        "ok": true,
+        "fps": 15.89,
+        "p95Ms": 83.4,
+        "slowFrames": 80,
+        "eyesPeak": 0,
+        "frameCount": 80,
+        "physicsSeconds": 3.93,
+        "renderedPoses": 81,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 1,
+              "acknowledged": 1
+            },
+            "touchMove": {
+              "sent": 291,
+              "acknowledged": 291
+            },
+            "touchEnd": {
+              "sent": 1,
+              "acknowledged": 1
+            }
+          },
+          "delivered": {
+            "pointerdown": 1,
+            "pointermove": 78,
+            "pointerup": 1
+          },
+          "inWindow": {
+            "pointerdown": 1,
+            "pointermove": 74
+          },
+          "coalescedInWindow": 276,
+          "activeFrames": 76,
+          "pointerTravel": 109.12,
+          "zones": {
+            "head": 76
+          },
+          "touchSamples": 75,
+          "touchHits": 75,
+          "touchParts": {
+            "hair-locks": 59,
+            "hair-wings": 16
+          },
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      },
+      {
+        "mode": "fast",
+        "ok": true,
+        "fps": 16.35,
+        "p95Ms": 83.3,
+        "slowFrames": 82,
+        "eyesPeak": 1,
+        "frameCount": 82,
+        "physicsSeconds": 4.03,
+        "renderedPoses": 83,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 1,
+              "acknowledged": 1
+            },
+            "touchMove": {
+              "sent": 291,
+              "acknowledged": 291
+            },
+            "touchEnd": {
+              "sent": 1,
+              "acknowledged": 1
+            }
+          },
+          "delivered": {
+            "pointerdown": 1,
+            "pointermove": 84,
+            "pointerup": 1
+          },
+          "inWindow": {
+            "pointerdown": 1,
+            "pointermove": 79
+          },
+          "coalescedInWindow": 276,
+          "activeFrames": 77,
+          "pointerTravel": 111.92,
+          "zones": {
+            "head": 77
+          },
+          "touchSamples": 80,
+          "touchHits": 80,
+          "touchParts": {
+            "hair-locks": 71,
+            "hair-wings": 9
+          },
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      },
+      {
+        "mode": "tail",
+        "ok": true,
+        "fps": 16.49,
+        "p95Ms": 83.4,
+        "slowFrames": 83,
+        "eyesPeak": 0,
+        "frameCount": 83,
+        "physicsSeconds": 4.07,
+        "renderedPoses": 84,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 3,
+              "acknowledged": 3
+            },
+            "touchMove": {
+              "sent": 3,
+              "acknowledged": 3
+            },
+            "touchEnd": {
+              "sent": 3,
+              "acknowledged": 3
+            }
+          },
+          "delivered": {
+            "pointerdown": 3,
+            "pointermove": 3,
+            "pointerup": 3
+          },
+          "inWindow": {
+            "pointerdown": 3,
+            "pointermove": 2,
+            "pointerup": 2
+          },
+          "coalescedInWindow": 2,
+          "activeFrames": 46,
+          "pointerTravel": 69.82,
+          "zones": {
+            "tail": 26,
+            "none": 20
+          },
+          "touchSamples": 5,
+          "touchHits": 5,
+          "touchParts": {
+            "tail": 5
+          },
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      }
+    ]
+  },
+  {
+    "bundle": "/root/work/mpet/dist/mera-lab.html",
+    "sha256": "79c5f3a082bb93db8aa35969824d43a882e320c9102d73687b14a4f67c31be31",
+    "viewport": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 2,
+      "isMobile": true,
+      "hasTouch": true,
+      "offline": true
+    },
+    "sampleMs": 5000,
+    "browser": "153.0.8010.12",
+    "cases": [
+      {
+        "mode": "idle",
+        "ok": true,
+        "fps": 60,
+        "p95Ms": 16.7,
+        "slowFrames": 0,
+        "eyesPeak": 0,
+        "frameCount": 301,
+        "physicsSeconds": 5.02,
+        "renderedPoses": 279,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchMove": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchEnd": {
+              "sent": 0,
+              "acknowledged": 0
+            }
+          },
+          "delivered": {},
+          "inWindow": {},
+          "coalescedInWindow": 0,
+          "activeFrames": 0,
+          "pointerTravel": 0,
+          "zones": {},
+          "touchSamples": 0,
+          "touchHits": 0,
+          "touchParts": {},
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      },
+      {
+        "mode": "auto",
+        "ok": true,
+        "fps": 58.61,
+        "p95Ms": 16.8,
+        "slowFrames": 4,
+        "eyesPeak": 0,
+        "frameCount": 294,
+        "physicsSeconds": 4.98,
+        "renderedPoses": 295,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchMove": {
+              "sent": 0,
+              "acknowledged": 0
+            },
+            "touchEnd": {
+              "sent": 0,
+              "acknowledged": 0
+            }
+          },
+          "delivered": {},
+          "inWindow": {},
+          "coalescedInWindow": 0,
+          "activeFrames": 295,
+          "pointerTravel": 242.09,
+          "zones": {
+            "head": 295
+          },
+          "touchSamples": 0,
+          "touchHits": 0,
+          "touchParts": {},
+          "autoHits": 295,
+          "autoParts": {
+            "hair-wings": 113,
+            "hair-locks": 182
+          }
+        }
+      },
+      {
+        "mode": "slow",
+        "ok": true,
+        "fps": 54.82,
+        "p95Ms": 33.3,
+        "slowFrames": 22,
+        "eyesPeak": 0.1,
+        "frameCount": 275,
+        "physicsSeconds": 5,
+        "renderedPoses": 276,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 1,
+              "acknowledged": 1
+            },
+            "touchMove": {
+              "sent": 291,
+              "acknowledged": 291
+            },
+            "touchEnd": {
+              "sent": 1,
+              "acknowledged": 1
+            }
+          },
+          "delivered": {
+            "pointerdown": 1,
+            "pointermove": 260,
+            "pointerup": 1
+          },
+          "inWindow": {
+            "pointerdown": 1,
+            "pointermove": 260,
+            "pointerup": 1
+          },
+          "coalescedInWindow": 291,
+          "activeFrames": 271,
+          "pointerTravel": 113.44,
+          "zones": {
+            "head": 271
+          },
+          "touchSamples": 261,
+          "touchHits": 261,
+          "touchParts": {
+            "hair-locks": 187,
+            "hair-wings": 74
+          },
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      },
+      {
+        "mode": "fast",
+        "ok": true,
+        "fps": 58.41,
+        "p95Ms": 16.8,
+        "slowFrames": 7,
+        "eyesPeak": 1,
+        "frameCount": 293,
+        "physicsSeconds": 5.02,
+        "renderedPoses": 294,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 1,
+              "acknowledged": 1
+            },
+            "touchMove": {
+              "sent": 291,
+              "acknowledged": 291
+            },
+            "touchEnd": {
+              "sent": 1,
+              "acknowledged": 1
+            }
+          },
+          "delivered": {
+            "pointerdown": 1,
+            "pointermove": 239,
+            "pointerup": 1
+          },
+          "inWindow": {
+            "pointerdown": 1,
+            "pointermove": 239,
+            "pointerup": 1
+          },
+          "coalescedInWindow": 291,
+          "activeFrames": 289,
+          "pointerTravel": 113.47,
+          "zones": {
+            "head": 289
+          },
+          "touchSamples": 240,
+          "touchHits": 240,
+          "touchParts": {
+            "hair-locks": 207,
+            "hair-wings": 33
+          },
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      },
+      {
+        "mode": "tail",
+        "ok": true,
+        "fps": 47.64,
+        "p95Ms": 33.4,
+        "slowFrames": 54,
+        "eyesPeak": 0,
+        "frameCount": 239,
+        "physicsSeconds": 5,
+        "renderedPoses": 240,
+        "input": {
+          "dispatched": {
+            "touchStart": {
+              "sent": 3,
+              "acknowledged": 3
+            },
+            "touchMove": {
+              "sent": 3,
+              "acknowledged": 3
+            },
+            "touchEnd": {
+              "sent": 3,
+              "acknowledged": 3
+            }
+          },
+          "delivered": {
+            "pointerdown": 3,
+            "pointermove": 3,
+            "pointerup": 3
+          },
+          "inWindow": {
+            "pointerdown": 3,
+            "pointermove": 3,
+            "pointerup": 3
+          },
+          "coalescedInWindow": 3,
+          "activeFrames": 157,
+          "pointerTravel": 74.51,
+          "zones": {
+            "tail": 95,
+            "none": 62
+          },
+          "touchSamples": 6,
+          "touchHits": 6,
+          "touchParts": {
+            "tail": 6
+          },
+          "autoHits": 0,
+          "autoParts": {}
+        }
+      }
+    ]
+  }
+]
