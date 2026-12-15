@@ -7,7 +7,8 @@
  *     ├─ chest-ruff  胸毛领      → 很软的次级运动
  *     ├─ limbs       前爪        → 跟着身体，但自己不怎么被拖
  *     ├─ face        眼/口/腮红  → 网格很硬，别变橡皮脸
- *     ├─ hair        刘海        → 跟着头走，带一点延迟
+ *     ├─ hair-wings  两侧长发    → 跟着头走、被手带着飘
+ *     ├─ hair-locks  中分刘海    → 跟着头走，发梢滞后
  *     ├─ ears        双耳        → 根部跟得紧、耳尖滞后最多
  *     ├─ tail        尾巴        → 根跟得紧、尾尖滞后最多
  *     └─ ahoge       呆毛        → 同上
@@ -58,20 +59,23 @@ export function sampleDisp(mesh, x, y) {
  *  - followCfg  : 可调参数名（面板里的滑杆）
  *  - followWeight: 不暴露到面板的固定跟随权重
  *  - tipCfg     : 尖端滞后的参数名
- *  - touch      : 被手指直接影响的敏感度（0=完全跟着父级，1=直接受力）
+ *  - touch      : 手指**拖动**的敏感度（0=完全跟着父级，1=直接受力）
+ *  - pressScale : 手指**按压**的敏感度（往角色内侧压下去，不往外撑）
+ *  - tipFlow    : 发梢对拖动的额外倍率（根不动、梢先走，才有"梳毛"的感觉）
  *  - kScale     : 自身刚度倍率
  *  - clampScale : 相对 P.maxPush 的位移上限倍率
  *  - pinBottom  : 底部钉住（爪子坐在垫面上）
  */
 export const FOLLOWERS = [
-  {id: 'haunches', followWeight: 0.78, touch: 0.35, kScale: 1.0, clampScale: 1},
-  {id: 'ears', followCfg: 'followEars', tipCfg: 'earTipLag', touch: 0.45, kScale: 0.95, clampScale: 1.5},
-  {id: 'chest-ruff', followWeight: 0.62, touch: 0.28, kScale: 0.85, clampScale: 1.25},
-  {id: 'limbs', followWeight: 0.55, touch: 0.22, kScale: 1.2, clampScale: 0.8, pinBottom: 0.6},
-  {id: 'face', followWeight: 0.86, touch: 0.35, kScale: 2.2, clampScale: 0.55},
-  {id: 'hair', followCfg: 'followHair', touch: 0.3, kScale: 0.9, clampScale: 1.3},
-  {id: 'tail', followCfg: 'followTail', tipCfg: 'tailTipLag', touch: 0.55, kScale: 0.85, clampScale: 1.7},
-  {id: 'ahoge', followCfg: 'followAhoge', tipCfg: 'ahogeTipLag', touch: 0.8, kScale: 0.8, clampScale: 1.7},
+  {id: 'haunches', followWeight: 0.78, touch: 0.35, pressScale: 0.8, kScale: 1.0, clampScale: 1},
+  {id: 'ears', followCfg: 'followEars', tipCfg: 'earTipLag', touch: 0.55, pressScale: 0.5, kScale: 0.95, clampScale: 1.5},
+  {id: 'chest-ruff', followWeight: 0.62, touch: 0.45, pressScale: 0.65, kScale: 0.85, clampScale: 1.25},
+  {id: 'limbs', followWeight: 0.55, touch: 0.22, pressScale: 0.3, kScale: 1.2, clampScale: 0.8, pinBottom: 0.6},
+  {id: 'face', followWeight: 0.86, touch: 0.25, pressScale: 0.3, kScale: 2.2, clampScale: 0.55},
+  {id: 'hair-wings', followCfg: 'followHair', tipCfg: 'hairTipLag', touch: 0.82, pressScale: 0.6, tipFlow: 0.55, kScale: 0.75, clampScale: 1.6},
+  {id: 'hair-locks', followCfg: 'followHair', tipCfg: 'hairTipLag', touch: 0.58, pressScale: 0.5, tipFlow: 0.3, kScale: 0.95, clampScale: 1.2},
+  {id: 'tail', followCfg: 'followTail', tipCfg: 'tailTipLag', touch: 0.55, pressScale: 0.5, kScale: 0.85, clampScale: 1.7},
+  {id: 'ahoge', followCfg: 'followAhoge', tipCfg: 'ahogeTipLag', touch: 0.9, pressScale: 0.6, tipFlow: 0.7, kScale: 0.8, clampScale: 1.7},
 ];
 
 /**
@@ -113,6 +117,8 @@ export function buildScene(parts, P, quality = 1) {
       pad: 8,
     });
     mesh.touchScale = f.touch ?? 1;
+    mesh.pressScale = f.pressScale ?? 1;
+    mesh.tipFlow = f.tipFlow ?? 0;
     mesh.kScale = f.kScale ?? 1;
     mesh.clampScale = f.clampScale ?? 1;
 
@@ -155,8 +161,9 @@ export function buildScene(parts, P, quality = 1) {
 /** 根点距离：不同部件按几何特点选择"根部"参考位置 */
 function rootDistance(id, x, y, bodyBounds) {
   switch (id) {
-    case 'hair': {
-      // 刘海：从头顶往下越来越"尖"
+    case 'hair-wings':
+    case 'hair-locks': {
+      // 头发：从头顶往下越来越"尖"
       return Math.max(0, y - 200);
     }
     case 'ears': {

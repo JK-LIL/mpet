@@ -101,19 +101,6 @@
       "bytes": 45888
     },
     {
-      "id": "hair",
-      "kind": "soft",
-      "layers": [
-        "ahoge"
-      ],
-      "onlyChildren": null,
-      "dropChildren": [
-        "springCurls"
-      ],
-      "file": "hair.svg",
-      "bytes": 84914
-    },
-    {
       "id": "ahoge",
       "kind": "spring",
       "layers": [
@@ -125,6 +112,32 @@
       "dropChildren": null,
       "file": "ahoge.svg",
       "bytes": 33301
+    },
+    {
+      "id": "hair-wings",
+      "kind": "soft",
+      "layers": [
+        "ahoge"
+      ],
+      "onlyChildren": [
+        "sweptWings"
+      ],
+      "dropChildren": null,
+      "file": "hair-wings.svg",
+      "bytes": 63199
+    },
+    {
+      "id": "hair-locks",
+      "kind": "soft",
+      "layers": [
+        "ahoge"
+      ],
+      "onlyChildren": [
+        "partedLocks"
+      ],
+      "dropChildren": null,
+      "file": "hair-locks.svg",
+      "bytes": 40785
     }
   ]
 }

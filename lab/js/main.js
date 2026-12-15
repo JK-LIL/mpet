@@ -26,6 +26,7 @@ const DEBUG = {
   hide: QS.get('hide'),       // ?hide=chest-ruff,face —— 验证图层拆分
   px: QS.has('px') ? parseFloat(QS.get('px')) : null,
   py: QS.has('py') ? parseFloat(QS.get('py')) : null,
+  grow: QS.has('grow') ? parseFloat(QS.get('grow')) : 1.005, // 三角形外扩：越大重叠越宽、半透明像素重复合成越明显
 };
 
 const state = {
@@ -341,6 +342,17 @@ function simulate(dt) {
   const vx = (pointer.x - pointer.px) / sub;
   const vy = (pointer.y - pointer.py) / sub;
 
+  // 按压方向：从手指指向角色身体内部（不是往外撑成放大镜）。
+  // 头顶点按下去就是往下沉；侧面按就是往身体里收。
+  const bb = scene.body.part.bounds;
+  const icx = bb.x + bb.w * 0.5;
+  const icy = bb.y + bb.h * 0.58;
+  const idx = icx - pointer.x;
+  const idy = icy - pointer.y;
+  const idl = Math.hypot(idx, idy) || 1;
+  const inX = idx / idl;
+  const inY = idy / idl;
+
   let lastPointer = null;
 
   for (let s = 0; s < sub; s++) {
@@ -361,6 +373,8 @@ function simulate(dt) {
       dragging: pointer.dragging,
       vx: pointer.vx,
       vy: pointer.vy,
+      inX,
+      inY,
       active: pointer.active,
     };
 
@@ -373,7 +387,7 @@ function simulate(dt) {
   }
 
   // 性格反应一帧一次（以前写在子步里，相当于用力翻倍）
-  if (lastPointer) reactions.update({items: scene.items, pointer: lastPointer, dt});
+  if (lastPointer) reactions.update({items: scene.items, pointer: lastPointer, dt, P});
 
   pointer.px = pointer.x;
   pointer.py = pointer.y;
@@ -413,7 +427,7 @@ function render() {
       drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
       ctx.restore();
     } else {
-      drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, 1.06, state.showMesh, it.part.pr || 1);
+      drawWarpedPart(ctx, it.part.canvas, it.mesh, it.part.offset, DEBUG.grow, state.showMesh, it.part.pr || 1);
     }
   }
 
@@ -541,8 +555,9 @@ const LAYER_COLORS = {
   'chest-ruff': '#cbb7ea',
   limbs: '#f7c6d4',
   face: '#ffd3c2',
-  hair: '#b9a4dd',
   ahoge: '#9b86bc',
+  'hair-wings': '#b9a4dd',
+  'hair-locks': '#cdbde8',
 };
 
 function applyDebugVisibility() {
@@ -726,6 +741,13 @@ async function boot() {
   updateHud();
 
   requestAnimationFrame(frame);
+
+  if (QS.has('debug')) {
+    window.__mera = {
+      P, DEBUG, QS, pointer, scene, reactions, state, cam, headPose,
+      simulate, render, updateBreath, fingerRadius,
+    };
+  }
 
   const loading = document.getElementById('loading');
   loading.classList.add('hide');

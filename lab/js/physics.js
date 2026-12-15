@@ -52,8 +52,14 @@ export class SoftMesh {
 
     this.parts = [];
     this.constraints = [];
-    /** 对指针的敏感度：头发这类"覆盖物"应该少自作主张，多跟着头走 */
+    /** 三角单元（面积约束用）：每个格子拆成两个三角形，保持面积不变形 */
+    this.triangles = [];
+    /** 对指针拖动的敏感度：头发这类"覆盖物"应该少自作主张，多跟着头走 */
     this.touchScale = 1;
+    /** 对指针按压（往角色内侧压）的敏感度 */
+    this.pressScale = 1;
+    /** 发梢对拖动的额外倍率：根部稳、梢先走，像在梳毛 */
+    this.tipFlow = 0;
     /** 刚度倍率：脸的网格要硬一些，别变成橡皮脸 */
     this.kScale = 1;
     /** 位移上限倍率（相对 P.maxPush） */
@@ -87,6 +93,20 @@ export class SoftMesh {
         }
         if (c < this.cols - 1) add(i, idx(c + 2, r), 'b');
         if (r < this.rows - 1) add(i, idx(c, r + 2), 'b');
+      }
+    }
+
+    // 面积约束用的三角单元。网格是规则矩形，两个三角形面积相等 = dx*dy/2。
+    // 坐标是屏幕坐标（y 向下），所以用有向面积；静止时两个三角形都是正的。
+    const restArea = (this.dx * this.dy) / 2;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const i00 = idx(c, r);
+        const i10 = idx(c + 1, r);
+        const i01 = idx(c, r + 1);
+        const i11 = idx(c + 1, r + 1);
+        this.triangles.push({a: i00, b: i10, c: i01, rest: restArea});
+        this.triangles.push({a: i10, b: i11, c: i01, rest: restArea});
       }
     }
   }
@@ -170,6 +190,7 @@ export class SoftMesh {
     const iters = P.iterations;
     for (let it = 0; it < iters; it++) {
       this._solveDistance(P);
+      this._solveAreas(P);
       this._solvePins();
     }
 
@@ -183,7 +204,14 @@ export class SoftMesh {
     // 这样按下去的形变才不会被目标位姿立刻拉回去。
     // （之前写在迭代里，等于被放大 iterations × substeps 次，
     //  手指一拖就把整只拖走 —— 那就是"往下摸直接崩"的根因。）
-    if (pointer && pointer.active) this.touch(pointer, P);
+    if (pointer && pointer.active) {
+      this.touch(pointer, P);
+      // 接触是"硬加"的位移，会在一帧之内把局部三角形撑大（旧版就是这个问题）。
+      // 紧跟着把面积约束再解两次，将撑大的部分收回来 —— 留形变、不留放大镜。
+      this._solveAreas(P);
+      this._solveAreas(P);
+      this._solvePins();
+    }
 
     // ---- 位移安全阀 ----
     // 以"目标位姿"（tx,ty：头部姿态 / 父级位移 + 自身静止位）为中心，
@@ -245,6 +273,58 @@ export class SoftMesh {
     }
   }
 
+  /**
+   * 面积保持（PBD）。
+   *
+   * 距离约束只固定每条边，网格照样能被局部拉大——手指按下去时，粒子沿半径
+   * 向外散开，中心那圈三角形面积变大，贴图就被"撑大"成放大镜。
+   * 对每个三角单元再加一个面积约束：当前有向面积要回到静止面积。
+   * 这是图形学里 2D 软体常用的 cell/volume constraint（Rapier 的 2D soft-body
+   * 也把三角形单元作为抗面积变形的单元）。
+   */
+  _solveAreas(P) {
+    const kArea = P.kArea;
+    if (!(kArea > 0)) return;
+    const parts = this.parts;
+    const tris = this.triangles;
+    for (let ti = 0; ti < tris.length; ti++) {
+      const t = tris[ti];
+      const a = parts[t.a];
+      const b = parts[t.b];
+      const c = parts[t.c];
+      const wa = 1 - Math.min(1, a.pinWeight);
+      const wb = 1 - Math.min(1, b.pinWeight);
+      const wc = 1 - Math.min(1, c.pinWeight);
+      if (wa + wb + wc <= 0) continue;
+
+      const area = ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * 0.5;
+      // 绝对面积误差（px²）：太大就要缩回去
+      const diff = area - t.rest;
+      if (Math.abs(diff) < 1e-4) continue;
+
+      // 面积对三个顶点的梯度
+      const gax = (b.y - c.y) * 0.5;
+      const gay = (c.x - b.x) * 0.5;
+      const gbx = (c.y - a.y) * 0.5;
+      const gby = (a.x - c.x) * 0.5;
+      const gcx = (a.y - b.y) * 0.5;
+      const gcy = (b.x - a.x) * 0.5;
+
+      const denom = wa * (gax * gax + gay * gay) + wb * (gbx * gbx + gby * gby) + wc * (gcx * gcx + gcy * gcy);
+      if (denom < 1e-9) continue;
+
+      // 一次修正只修 kArea 比例，避免硬压导致抖动
+      const lambda = (diff / denom) * Math.min(1, kArea);
+      if (!Number.isFinite(lambda)) continue;
+      a.x -= lambda * gax * wa;
+      a.y -= lambda * gay * wa;
+      b.x -= lambda * gbx * wb;
+      b.y -= lambda * gby * wb;
+      c.x -= lambda * gcx * wc;
+      c.y -= lambda * gcy * wc;
+    }
+  }
+
   _solveTargets(P) {
     for (const p of this.parts) {
       if (p.tWeight <= 0 || p.pinWeight >= 1) continue;
@@ -264,15 +344,28 @@ export class SoftMesh {
   }
 
   /**
-   * 手指接触：圆内质点被推开，并带上切向摩擦。
+   * 手指接触。
+   *
+   * 旧版是"以手指为中心把质点往外推"——那是拿一根棍子戳软体，中心被顶起来，
+   * 周围被撑开，局部面积变大，所以看起来像放大镜。
+   * 现在拆成两件事：
+   *   1) 拖动：接触区跟着手指的位移走（切向摩擦），发梢还有额外倍率；
+   *   2) 按压：沿"往角色内侧"的方向轻轻压下去，不是向外鼓。
+   * 面积保持约束再把纹理的局部缩放压住。
+   *
    * @returns {number} 受影响质点数的比例
    */
   touch(pointer, P) {
     let count = 0;
-    const press = pointer.press * this.touchScale;
+    const press = pointer.press;
     if (press <= 0.001) return 0;
     const r = pointer.radius;
     const r2 = r * r;
+    // 往角色内侧的方向：由 main.js 根据手指相对身体中心的方向算好
+    const ix = pointer.inX ?? 0;
+    const iy = pointer.inY ?? 1;
+    // 按压力度换算成最大下陷；默认 46 → 约 13px，比旧版的 30px 外撑克制得多
+    const dentMax = Math.min(P.maxPush, press * P.pressForce * 0.28);
     for (const p of this.parts) {
       if (p.pinWeight >= 1) continue;
       const dx = p.x - pointer.x;
@@ -283,17 +376,21 @@ export class SoftMesh {
         continue;
       }
       const d = Math.sqrt(d2) || 1e-6;
-      // 距离中心越近推得越狠；用平方让中心更"硬"
-      const falloff = 1 - d / r;
-      const pushLen = Math.min(P.maxPush, falloff * falloff * press * P.pressForce);
-      const nx = dx / d;
-      const ny = dy / d;
-      p.x += nx * pushLen;
-      p.y += ny * pushLen;
-      // 切向摩擦：皮肤被拖着走
-      // 注意：摩擦也必须乘以 touchScale，否则头发会被整片拖走、露出底下的头
+      // 距离中心越近权重越大；接触区边缘平滑到 0
+      const t = 1 - d / r;
+      const falloff = t * t * (3 - 2 * t);
+
+      // 1) 按压：沿固定方向往内侧压（局部整体内移，中心附近的面积基本不变）
+      if (this.pressScale > 0) {
+        const dent = dentMax * (t * t) * this.pressScale;
+        p.x += ix * dent;
+        p.y += iy * dent;
+      }
+
+      // 2) 拖动：皮毛发跟着手指走；tipFlow 让发梢比发根走得更多
       if (pointer.dragging) {
-        const fr = falloff * P.friction * this.touchScale;
+        const tipMul = 1 + this.tipFlow * (p.rootT ?? 0);
+        const fr = falloff * P.friction * this.touchScale * tipMul;
         const cap = P.maxPush * 0.6;
         let dx2 = pointer.vx * fr;
         let dy2 = pointer.vy * fr;

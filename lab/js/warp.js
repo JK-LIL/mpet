@@ -26,16 +26,11 @@ function inv2(a, b, c, d) {
  * 源点坐标是相对 `img` 左上角的像素坐标。
  */
 function drawTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2, grow) {
-  // 目标三角形轻微外扩，盖住三角形之间的接缝（否则会有网格状细线）
-  let cx = (dx0 + dx1 + dx2) / 3;
-  let cy = (dy0 + dy1 + dy2) / 3;
-  dx0 = cx + (dx0 - cx) * grow;
-  dy0 = cy + (dy0 - cy) * grow;
-  dx1 = cx + (dx1 - cx) * grow;
-  dy1 = cy + (dy1 - cy) * grow;
-  dx2 = cx + (dx2 - cx) * grow;
-  dy2 = cy + (dy2 - cy) * grow;
-
+  // 注意：外扩只用于裁剪路径，**不能**拿去算仿射矩阵。
+  // 如果连着目标三角形一起外扩，源三角形会被放大 grow 倍，
+  // 相邻三角形在接缝处的纹理对不上，就会出现一整格一整格的纹路。
+  // 正确做法：映射仍是「源三角形 → 原目标三角形」，只把裁剪区域稍微放大，
+  // 多覆盖的一条边由相邻纹理自然填上。
   const a = sx1 - sx0;
   const b = sx2 - sx0;
   const c = sy1 - sy0;
@@ -58,11 +53,21 @@ function drawTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1
   const e = dx0 - (m00 * sx0 + m01 * sy0);
   const f = dy0 - (m10 * sx0 + m11 * sy0);
 
+  // 裁剪路径：围绕重心稍微外扩，盖住相邻三角形之间的抗锯齿细缝
+  const cx = (dx0 + dx1 + dx2) / 3;
+  const cy = (dy0 + dy1 + dy2) / 3;
+  const ex0 = cx + (dx0 - cx) * grow;
+  const ey0 = cy + (dy0 - cy) * grow;
+  const ex1 = cx + (dx1 - cx) * grow;
+  const ey1 = cy + (dy1 - cy) * grow;
+  const ex2 = cx + (dx2 - cx) * grow;
+  const ey2 = cy + (dy2 - cy) * grow;
+
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(dx0, dy0);
-  ctx.lineTo(dx1, dy1);
-  ctx.lineTo(dx2, dy2);
+  ctx.moveTo(ex0, ey0);
+  ctx.lineTo(ex1, ey1);
+  ctx.lineTo(ex2, ey2);
   ctx.closePath();
   ctx.clip();
   ctx.transform(m00, m10, m01, m11, e, f);

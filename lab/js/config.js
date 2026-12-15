@@ -17,6 +17,7 @@ export const DEFAULTS = {
   kStruct: 0.3,
   kShear: 0.5,
   kBend: 0.12,
+  kArea: 0.4, // 面积保持：每个网格单元尽量不变形，防止局部被"撑大"成放大镜
 
   // ---- 摸头交互 ----
   pressForce: 46,
@@ -36,6 +37,8 @@ export const DEFAULTS = {
   earTipLag: 0.18,
   ahogeTipLag: 0.14,
   tailTipLag: 0.2,
+  hairTipLag: 0.28, // 发梢滞后：越大越像被风拖着
+  hairSway: 1, // 摸头时头发摆动的幅度倍率
 };
 
 export const SCHEMA = [
@@ -45,6 +48,7 @@ export const SCHEMA = [
       {k: 'kStruct', label: '结构刚度', min: 0.02, max: 1, step: 0.01},
       {k: 'kShear', label: '抗剪切', min: 0.02, max: 1, step: 0.01},
       {k: 'kBend', label: '弯曲刚度', min: 0, max: 0.6, step: 0.01},
+      {k: 'kArea', label: '面积保持', min: 0, max: 1, step: 0.01},
       {k: 'damping', label: '阻尼', min: 0.005, max: 0.2, step: 0.005},
       {k: 'iterations', label: '迭代次数', min: 1, max: 8, step: 1},
       {k: 'gravity', label: '重力', min: 0, max: 1500, step: 10},
@@ -69,7 +73,9 @@ export const SCHEMA = [
   {
     group: '部件跟随',
     keys: [
-      {k: 'followHair', label: '刘海跟随', min: 0, max: 1, step: 0.01},
+      {k: 'followHair', label: '头发跟随', min: 0, max: 1, step: 0.01},
+      {k: 'hairTipLag', label: '发梢滞后', min: 0, max: 0.8, step: 0.01},
+      {k: 'hairSway', label: '头发摆动', min: 0, max: 3, step: 0.05},
       {k: 'followEars', label: '耳朵跟随', min: 0, max: 1, step: 0.01},
       {k: 'earTipLag', label: '耳尖滞后', min: 0, max: 0.8, step: 0.01},
       {k: 'followTail', label: '尾巴跟随', min: 0, max: 1, step: 0.01},
@@ -87,7 +93,8 @@ export const MESH_CELL = {
   'chest-ruff': 54,
   limbs: 42,
   face: 34,
-  hair: 58,
+  'hair-wings': 44,
+  'hair-locks': 40,
   ears: 50,
   tail: 62,
   ahoge: 26,

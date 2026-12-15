@@ -5,7 +5,7 @@
  * 把 lab/ 打包成一个**单文件 HTML**，双击就能打开（不需要起服务器）。
  *
  * 为什么要这样：ES module 在 file:// 下会被浏览器拦掉，而部件又依赖 fetch。
- * 打包时把 CSS 内联、把六个部件 SVG 变成 data URL 塞进 JS、把模块按依赖顺序拼起来，
+ * 打包时把 CSS 内联、把全部部件 SVG 变成 data URL 塞进 JS、把模块按依赖顺序拼起来，
  * 于是 file:// 直接可用。
  *
  * 输出：dist/mera-lab.html

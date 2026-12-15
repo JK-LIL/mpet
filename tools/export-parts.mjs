@@ -13,10 +13,13 @@
  *   springCurls  → 呆毛（要做弹簧动画）
  *   sweptWings   → 两侧外翘的长发（跟着头走）
  *   partedLocks  → 中分的空气刘海（跟着头走）
- * 所以拆成 hair（不含 springCurls）与 ahoge（只含 springCurls）两个部件。
+ * 所以旧版拆成 hair 与 ahoge 两个部件；r8 再把 hair 拆成 sweptWings / partedLocks，
+ * 让两侧长发、中分刘海、呆毛各自有自己的刚度、滞后和摆动相位，摸头时能分开动。
  *
  * r7: 把原来合在一起的 body 再拆成 haunches / body / chest-ruff / limbs / face，
  * 这样每个部件可以有自己的刚度、跟随延迟和被摸时的影响权重。
+ *
+ * 注意：部件顺序 = SVG 里的 z 序，所以 ahoge(springCurls) 在 hair 两件**之前**。
  *
  * 输出：
  *   lab/assets/parts/<part>.svg
@@ -25,7 +28,7 @@
  * 用法：node tools/export-parts.mjs
  */
 
-import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
@@ -44,8 +47,9 @@ export const PARTS = [
   {id: 'chest-ruff', kind: 'soft', layers: ['chest-ruff']},
   {id: 'limbs', kind: 'soft', layers: ['limbs']},
   {id: 'face', kind: 'soft', layers: ['face']},
-  {id: 'hair', kind: 'soft', layers: ['ahoge'], dropChildren: ['springCurls']},
   {id: 'ahoge', kind: 'spring', layers: ['ahoge'], onlyChildren: ['springCurls']},
+  {id: 'hair-wings', kind: 'soft', layers: ['ahoge'], onlyChildren: ['sweptWings']},
+  {id: 'hair-locks', kind: 'soft', layers: ['ahoge'], onlyChildren: ['partedLocks']},
 ];
 
 /** 设定稿里有、运行时不要的图层 */
@@ -174,6 +178,16 @@ function main() {
   }
 
   writeFileSync(join(OUT, 'parts.json'), JSON.stringify(manifest, null, 2) + '\n');
+
+  // 清掉被拆件替代后遗留的旧部件 SVG，避免 dev-stack 或手动引用到已不存在的图层
+  const keep = new Set(manifest.parts.map((p) => p.file));
+  for (const f of readdirSync(OUT)) {
+    if (f.endsWith('.svg') && !keep.has(f)) {
+      unlinkSync(join(OUT, f));
+      console.log(`  清理旧部件 ${f}`);
+    }
+  }
+
   console.log(`\nsource sha256 ${manifest.sourceSha256}`);
 }
 

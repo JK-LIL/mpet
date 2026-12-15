@@ -8,6 +8,7 @@ import {clamp} from './util.js';
  *   - 耳朵抖一下
  *   - 尾巴摆起来（越摸越摆）
  *   - 呆毛跟着晃
+ *   - 头发（两侧长发 + 中分刘海）起波浪、发梢滞后
  *
  * 实现很省：直接往质点坐标上加位移（Verlet 里等价于给速度），
  * 剩下的交给约束求解自己化解。
@@ -22,9 +23,10 @@ export class Reactions {
   }
 
   /**
-   * @param {object} ctx {items, pointer, dt}
+   * @param {object} ctx {items, pointer, dt, P}
    */
-  update({items, pointer, dt}) {
+  update({items, pointer, dt, P}) {
+    const hairSway = P?.hairSway ?? 1;
     const moving = pointer.active && pointer.dragging;
     const speed = Math.hypot(pointer.vx || 0, pointer.vy || 0);
     const target = moving ? clamp(speed / 6, 0, 1) : 0;
@@ -62,6 +64,8 @@ export class Reactions {
         } else if (isEar) {
           p.y += Math.sin(this.slow * 1.2 + t * 1.4) * idle * 0.35 * t;
         }
+        // 头发平时不动：那会强制两个大网格每帧都走变形渲染（手机很贵），
+        // 头发的摆动只在摸的时候（下面 energy 分支）出现。
       }
     }
 
@@ -90,6 +94,16 @@ export class Reactions {
           const t = p.rootT ?? 0;
           p.x += Math.sin(this.phase * 1.7 + 0.6) * e * 1.5 * t;
           p.y += Math.cos(this.phase * 1.9) * e * 0.5 * t;
+        }
+      } else if (it.id === 'hair-wings' || it.id === 'hair-locks') {
+        // 头发：摸头时沿发束传一波，发梢幅度最大；两侧比中分摆得更凶
+        const wings = it.id === 'hair-wings';
+        const amp = e * (wings ? 5.0 : 3.2) * hairSway;
+        for (const p of mesh.parts) {
+          const t = p.rootT ?? 0;
+          const ph = p.ox * 0.013 + p.oy * 0.007;
+          p.x += Math.sin(this.phase * 0.95 + ph + t * 2.8) * amp * t;
+          p.y += Math.cos(this.phase * 0.72 + ph * 0.8 + t * 2.0) * amp * 0.35 * t;
         }
       }
     }
