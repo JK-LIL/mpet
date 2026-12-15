@@ -2,7 +2,7 @@
 /**
  * export-parts.mjs
  *
- * 把 design/hd/mera-hd.svg（当前采用的设定稿 r8）切成动效运行时用的部件。
+ * 把 design/hd/mera-hd.svg（当前采用的设定稿 r9）切成动效运行时用的部件。
  *
  * 思路：**按元素选取重组**，而不是整份复制再隐藏。
  *  - <defs>（渐变 / 滤镜 / clipPath）整块原样带过去，所以跨元素引用不会断。
@@ -20,7 +20,7 @@
  * 这样每个部件可以有自己的刚度、跟随延迟和被摸时的影响权重。
  *
  * 眼睛从 face 里拆成 eyes-open / eyes-closed 两个可切换部件，支持快速摸头时
- * 闭眼和眨眼。另导出隐藏的 face-pout：完整表情在原脸位置替换，发丝仍在上方。
+ * 闭眼和眨眼。r9 将微恼的口鼻腮红和双眼分别导出为 face-pout 与 eyes-pout，供眨眼时独立切换。
  * 隐藏层的 display:none 只用于母版，重组 SVG 时不会带入。
  *
  * 注意：部件顺序 = SVG 里的 z 序，所以 ahoge(springCurls) 在 hair 两件**之前**。
@@ -52,9 +52,10 @@ export const PARTS = [
   {id: 'limbs', kind: 'soft', layers: ['limbs']},
   // 睁眼与闭眼分开，以便眨眼和快速抚摸时切换。face 仍保留腮红与口鼻。
   {id: 'face', kind: 'soft', layers: ['face'], dropChildren: ['eyeLeft', 'eyeRight']},
+  {id: 'face-pout', kind: 'soft', layers: ['face-pout'], dropChildren: ['poutEyes']},
   {id: 'eyes-open', kind: 'eyes', layers: ['face'], onlyChildren: ['eyeLeft', 'eyeRight']},
+  {id: 'eyes-pout', kind: 'eyes', layers: ['face-pout'], onlyChildren: ['poutEyes']},
   {id: 'eyes-closed', kind: 'eyes', layers: ['closed-eyes']},
-  {id: 'face-pout', kind: 'soft', layers: ['face-pout']},
   {id: 'ahoge', kind: 'spring', layers: ['ahoge'], onlyChildren: ['springCurls']},
   {id: 'hair-wings', kind: 'soft', layers: ['ahoge'], onlyChildren: ['sweptWings']},
   {id: 'hair-locks', kind: 'soft', layers: ['ahoge'], onlyChildren: ['partedLocks']},

@@ -60,6 +60,9 @@ function compile(gl, type, src) {
   return sh;
 }
 
+// 透明衬边在缩小后仍给 mipmap 和各向异性采样留出空间。
+const TEXTURE_PAD = 16;
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @returns {null | object}
@@ -146,10 +149,15 @@ export function createGLRenderer(canvas) {
     tex = gl.createTexture();
     textures.add(tex);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    // 源 canvas 是普通 RGBA；上传时预乘 alpha，配合 ONE / ONE_MINUS_SRC_ALPHA 混合。
+    const padded = document.createElement('canvas');
+    padded.width = canvasImage.width + TEXTURE_PAD * 2;
+    padded.height = canvasImage.height + TEXTURE_PAD * 2;
+    // 原图逐像素放回原位，网格向外的采样落在透明像素上。
+    padded.getContext('2d').drawImage(canvasImage, TEXTURE_PAD, TEXTURE_PAD);
+    // 上传时预乘 alpha，配合 ONE / ONE_MINUS_SRC_ALPHA 混合。
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvasImage);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, padded);
     // 1.5x 超采样贴图在手机上会被缩小，用 mipmap 避免毛发线条闪烁；
     // WebGL2 支持非 2 次幂纹理的 mipmap。
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -173,12 +181,14 @@ export function createGLRenderer(canvas) {
     const n = parts.length;
     const img = part.canvas;
     const pr = part.pr || 1;
+    const texW = img.width + TEXTURE_PAD * 2;
+    const texH = img.height + TEXTURE_PAD * 2;
 
     const uv = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
       const p = parts[i];
-      uv[i * 2] = ((p.ox - part.offset.x) * pr) / img.width;
-      uv[i * 2 + 1] = ((p.oy - part.offset.y) * pr) / img.height;
+      uv[i * 2] = ((p.ox - part.offset.x) * pr + TEXTURE_PAD) / texW;
+      uv[i * 2 + 1] = ((p.oy - part.offset.y) * pr + TEXTURE_PAD) / texH;
     }
     const data = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
@@ -255,13 +265,15 @@ export function createGLRenderer(canvas) {
     const img = item.part.canvas;
     const o = item.part.offset;
     const pr = item.part.pr || 1;
-    const w = img.width / pr;
-    const h = img.height / pr;
+    const x = o.x - TEXTURE_PAD / pr;
+    const y = o.y - TEXTURE_PAD / pr;
+    const w = (img.width + TEXTURE_PAD * 2) / pr;
+    const h = (img.height + TEXTURE_PAD * 2) / pr;
     const d = quadData;
-    d[0] = o.x; d[1] = o.y; d[2] = 0; d[3] = 0;
-    d[4] = o.x + w; d[5] = o.y; d[6] = 1; d[7] = 0;
-    d[8] = o.x; d[9] = o.y + h; d[10] = 0; d[11] = 1;
-    d[12] = o.x + w; d[13] = o.y + h; d[14] = 1; d[15] = 1;
+    d[0] = x; d[1] = y; d[2] = 0; d[3] = 0;
+    d[4] = x + w; d[5] = y; d[6] = 1; d[7] = 0;
+    d[8] = x; d[9] = y + h; d[10] = 0; d[11] = 1;
+    d[12] = x + w; d[13] = y + h; d[14] = 1; d[15] = 1;
     gl.bindVertexArray(quadVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d);

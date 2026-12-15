@@ -159,15 +159,12 @@ const reactions = new Reactions();
 const tailDodge = new TailDodge();
 const tailRub = new TailRub();
 let tailItem = null;
-let tailLastContact = null;
 let poutHold = 0;
 
 function resetTail() {
   if (tailItem) tailDodge.clear(tailItem.mesh);
-  tailDodge.amount = tailDodge.velocity = 0;
-  tailDodge.pose = null;
+  tailDodge.reset();
   tailRub.reset();
-  tailLastContact = null;
   poutHold = 0;
 }
 
@@ -189,6 +186,9 @@ const mood = {
   tail: 0,
   tailAmt: 0,
   pout: 0,
+  poutBlink: 0, // 0..1 为眼睛的闭合进度，1..2 为闭眼停顿
+  poutFace: 0, // 口鼻与腮红的过渡进度
+  poutEyes: false, // 当前睁眼时使用微恼眉眼
   earL: 0,
   earR: 0,
   speed: 0,
@@ -204,6 +204,9 @@ function resetMood() {
   mood.tail = 0;
   mood.tailAmt = 0;
   mood.pout = 0;
+  mood.poutBlink = 0;
+  mood.poutFace = 0;
+  mood.poutEyes = false;
   resetTail();
   mood.earL = 0;
   mood.earR = 0;
@@ -248,8 +251,8 @@ function updateHeadPose(dt) {
     tx = nx * (13 * pointer.press + 5 * Math.min(1, fast));
     ty = 7 * pointer.press * (1 - Math.min(1, fast)) - Math.min(30, 27 * fast);
     trot = nx * (0.055 * pointer.press + 0.012 * Math.min(1, fast));
-  } else if (mood.tailAmt > 0.002 && tailLastContact) {
-    const nx = clamp((tailLastContact.x - cx) / (b.w * 0.5), -1, 1);
+  } else if (mood.tailAmt > 0.002 && tailDodge.lastContact) {
+    const nx = clamp((tailDodge.lastContact.x - cx) / (b.w * 0.5), -1, 1);
     const amt = clamp(mood.tailAmt, 0, 1);
     tx = nx * 14 * amt;
     ty = -4 * amt;
@@ -390,7 +393,7 @@ function partAlphaAt(part, x, y) {
   return h.data[Math.round(fy) * h.w + Math.round(fx)];
 }
 
-const EXPRESSION_PARTS = new Set(['face', 'face-pout', 'eyes-open', 'eyes-closed']);
+const EXPRESSION_PARTS = new Set(['face', 'face-pout', 'eyes-open', 'eyes-pout', 'eyes-closed']);
 
 /** 用与两个渲染器一致的三角形，把显示坐标映射回尾巴的 alpha 掩码。 */
 function warpedTailAlpha(it, x, y) {
@@ -419,12 +422,13 @@ function warpedTailAlpha(it, x, y) {
 }
 
 /** 从上到下找最上层、在触点处真的有颜料的部件 */
-function hitTestAt(x, y) {
+function hitTestAt(x, y, aboveTail = false) {
   if (!scene) return null;
   let eyeFx;
   for (let i = scene.items.length - 1; i >= 0; i--) {
     const it = scene.items[i];
     if (it.visible === false || !it.part?.hit || it.id === 'shadow') continue;
+    if (aboveTail && it.id === 'tail') break;
     if (it.id === 'tail' && it.mesh && !DEBUG.static) {
       if (warpedTailAlpha(it, x, y) > 24) return it;
       continue;
@@ -464,6 +468,7 @@ function zoneForHit(it, x, y) {
     case 'face':
     case 'face-pout':
     case 'eyes-open':
+    case 'eyes-pout':
     case 'eyes-closed':
       return 'head';
     case 'limbs':
@@ -566,25 +571,44 @@ function updateMood(dt) {
   mood.eyes = clamp(mood.eyes, 0, 1);
 
   const tailScale = clamp(P.tailPet ?? 1, 0, 1.5);
-  const contact = tailScale > 0 && tailItem?.visible !== false && pointer.active && zone === 'tail';
-  if (contact) {
-    if (!tailDodge.pose || Math.abs(tailDodge.amount) < 0.07 && !tailLastContact) {
-      tailDodge.choose(pointer, tailViewport(), tailItem.part, Math.min(1, tailScale));
-    }
-    tailLastContact = {x: pointer.x, y: pointer.y};
-  }
-  const away = tailLastContact && Math.hypot(pointer.x - tailLastContact.x, pointer.y - tailLastContact.y);
-  const onTail = tailScale > 0 && pointer.active && tailItem?.visible !== false &&
-    (contact || (tailLastContact && away * cam.s / cam.dpr < 33));
-  const tailTarget = onTail ? 1 : 0;
-  mood.tail += (tailTarget - mood.tail) * (1 - Math.exp(-dt * (onTail ? 15 : 7)));
+  // 在 clear 移除上一帧躲避形变以前，按画面上的尾巴位置跟踪手指。
+  const contact = tailScale > 0 && tailItem?.visible && pointer.active && zone === 'tail';
+  const alert = tailItem ? tailDodge.track(tailItem, pointer, dt, tailViewport(),
+    tailItem.visible ? tailScale : 0, contact, tailContactAt, tailOccludedAt) : 0;
+  mood.tail += (alert - mood.tail) * (1 - Math.exp(-dt * (alert > mood.tail ? 15 : 7)));
   mood.tailAmt = mood.tail * tailScale;
+  const poutActive = tailScale > 0 && poutHold > 0;
+  const poutDecay = tailScale > 0 ? Math.max(0, dt - poutHold) : dt;
   poutHold = tailScale > 0 ? Math.max(0, poutHold - dt) : 0;
-  const poutTarget = tailScale > 0 && poutHold > 0 ? 1 : 0;
   mood.pout = tailScale > 0
-    ? poutTarget + (mood.pout - poutTarget) * Math.exp(-dt * (poutTarget > mood.pout ? 27 : 6.5))
+    ? clamp(mood.pout + (poutActive ? (dt - poutDecay) / 0.24 : 0) - poutDecay / 1.2, 0, 1)
     : 0;
-  if (!onTail && !contact) tailLastContact = null;
+
+  // 尾巴反复触发时只续保持。回程的眨眼排在恢复末段，约在最后一次触发后 2 秒睁完。
+  const poutEyes = poutActive || (mood.poutEyes && mood.pout > 0.29);
+  const blink = mood.poutBlink;
+  if (blink >= 1) {
+    // 1 到 2 是闭眼停顿。重触若赶在这段，沿用同一次闭眼换回微恼。
+    mood.poutEyes = poutEyes;
+    const hold = blink + dt / 0.045;
+    // 1 以下继续睁眼，0.999 处理刚好用完停顿的一帧。
+    mood.poutBlink = hold < 2 ? hold : clamp(1 - (hold - 2) * 0.045 / (poutEyes ? 0.14 : 0.17), 0, 0.999);
+  } else if (poutEyes !== mood.poutEyes) {
+    const closeTime = poutEyes ? 0.12 : 0.14;
+    const close = blink + dt / closeTime;
+    if (close >= 1 || mood.eyes >= 0.74) {
+      // 快速摸头已闭眼时直接利用现有闭眼，避免再眨一次。
+      mood.poutEyes = poutEyes;
+      mood.poutBlink = 1 + Math.max(0, close - 1) * closeTime / 0.045;
+    } else {
+      mood.poutBlink = close;
+    }
+  } else {
+    mood.poutBlink = Math.max(0, blink - dt / (poutEyes ? 0.14 : 0.17));
+  }
+  const faceTarget = Number(mood.poutEyes);
+  const faceStep = dt / 0.09;
+  mood.poutFace += clamp(faceTarget - mood.poutFace, -faceStep, faceStep);
 
   const speedFrac = clamp(sp / 800, 0, 1);
   let earL = 0;
@@ -626,6 +650,7 @@ function toWorld(e) {
 
 function tailViewport() {
   return {
+    worldPerCss: cam.dpr / cam.s,
     left: -cam.tx / cam.s + 8, right: (cam.availW - cam.tx) / cam.s - 8,
     top: -cam.ty / cam.s + 8, bottom: (cam.ch - cam.ty) / cam.s - 8,
   };
@@ -634,6 +659,10 @@ function tailViewport() {
 function sampleTailRub(x, y, t, contact) {
   if ((P.tailPet ?? 1) <= 0 || !tailItem || tailItem.visible === false) return;
   if (tailRub.sample(x, y, t, contact)) poutHold = 0.8;
+}
+
+function tailOccludedAt(x, y) {
+  return !!hitTestAt(x, y, true);
 }
 
 function tailContactAt(x, y) {
@@ -880,7 +909,7 @@ function simulate(dt) {
 
   // 性格反应一帧一次（以前写在子步里，相当于用力翻倍）
   if (lastPointer) reactions.update({items: scene.items, pointer: lastPointer, dt, P, mood});
-  if (tailItem) tailDodge.update(tailItem.mesh, dt, clamp(mood.tailAmt, 0, 1));
+  if (tailItem) tailDodge.update(tailItem.mesh, dt);
 
   pointer.px = pointer.x;
   pointer.py = pointer.y;
@@ -894,29 +923,34 @@ function maxDisp(mesh) {
 let renderMs = 0;
 let benchResult = '';
 
-/**
- * 眼睛开合：
- *  - 睁眼在闭合时纵向压扁（绕两眼中心），比单纯交叉淡入更像眼皮合上；
- *  - 到后段睁眼淡出、闭眼淡入；闭眼形状来自母版里的 closed-eyes 矢量层。
- *  - 两眼中心 y=459，压扁中心会跟着头部/脖子位移一起走。
- */
+/** 同一组闭眼线稿接管尾巴眨眼和快摸闭眼，两个睁眼图层只会显示一个。 */
 function eyeRenderState() {
-  const c = mood.eyes;
-  const eased = smooth(c);
-  let eyeCenterY = 459;
+  const tailClosure = smooth(mood.poutBlink);
+  const c = Math.max(mood.eyes, tailClosure);
+  // 尾巴眨眼向稍低的位置合拢。快摸闭眼接管时连续回到原来的闭眼中心。
+  const tailWeight = smooth((tailClosure - mood.eyes) / 0.4);
+  let eyeCenterY = 459 + 8 * tailWeight;
   if (scene) eyeCenterY += sampleDisp(scene.body.mesh, 364, 459).y;
-  const pout = smooth((mood.pout - 0.46) / 0.12);
-  const normal = 1 - pout;
+  const open = 1 - smooth((c - 0.64) / 0.07);
+  const closed = smooth((c - (0.67 - 0.03 * tailWeight)) / 0.07);
+  const eyeSquash = {y: eyeCenterY, s: 1 - 0.9 * smooth(c)};
+  // 眨眼末段先接住压窄的眼睛，再让闭眼弧线舒展。只快摸时保留原图的大小。
+  const lidSquash = {y: eyeCenterY, s: 1 - 0.45 * tailWeight * (1 - smooth((c - 0.67) / 0.33))};
+  const poutFace = smooth(mood.poutFace);
+  // 两层的鼻子是同一轮廓，少量补偿叠画中段的透明度损失。
+  const faceGain = 1 / (1 - 0.65 * poutFace * (1 - poutFace));
   return {
     alpha: {
-      face: normal,
-      'face-pout': pout,
-      // 先压成一条缝，再用很短的交叉淡入换成闭眼线稿；避免长时间“重影”。
-      'eyes-open': normal * (1 - smooth((c - 0.64) / 0.07)),
-      'eyes-closed': normal * smooth((c - 0.67) / 0.07),
+      face: (1 - poutFace) * faceGain,
+      'face-pout': poutFace * faceGain,
+      'eyes-open': mood.poutEyes ? 0 : open,
+      'eyes-pout': mood.poutEyes ? open : 0,
+      'eyes-closed': closed,
     },
     squash: {
-      'eyes-open': {y: eyeCenterY, s: 1 - 0.9 * eased},
+      'eyes-open': eyeSquash,
+      'eyes-pout': eyeSquash,
+      'eyes-closed': lidSquash,
     },
   };
 }
@@ -1110,7 +1144,9 @@ const LAYER_COLORS = {
   'chest-ruff': '#cbb7ea',
   limbs: '#f7c6d4',
   face: '#ffd3c2',
+  'face-pout': '#f4a5b5',
   'eyes-open': '#a78bfa',
+  'eyes-pout': '#9165ce',
   'eyes-closed': '#7461a8',
   ahoge: '#9b86bc',
   'hair-wings': '#b9a4dd',
@@ -1325,20 +1361,19 @@ async function boot() {
 function tailProbePath(x, y) {
   const unit = cam.dpr / cam.s;
   let best = null;
-  let bestScore = 0;
-  for (let cy = y - 200; cy <= y + 240; cy += 25) {
-    for (let cx = x - 290; cx <= x + 150; cx += 25) {
-      if (!tailContactAt(cx, cy)) continue;
-      for (const [dx, dy] of [[1, 0], [0.71, 0.71], [0, 1], [-0.71, 0.71]]) {
-        let hits = 0;
-        for (let t = -24; t <= 24; t += 6) {
-          if (tailContactAt(cx + dx * t * unit, cy + dy * t * unit)) hits++;
-        }
-        const score = hits - Math.hypot(cx - x, cy - y) / 260;
-        if (score > bestScore) {
-          bestScore = score;
-          best = {x: cx, y: cy, dx, dy};
-        }
+  let bestScore = -Infinity;
+  // 只在手指跟丢时重新瞄准。取渲染网格中可见的尾羽作落点，不修改命中或情绪。
+  for (const {x: cx, y: cy} of tailItem.mesh.parts) {
+    if (!tailContactAt(cx, cy)) continue;
+    for (const [dx, dy] of [[1, 0], [0.71, 0.71], [0, 1], [-0.71, 0.71]]) {
+      let hits = 0;
+      for (const t of [-26, -13, 13, 26]) {
+        if (tailContactAt(cx + dx * t * unit, cy + dy * t * unit)) hits++;
+      }
+      const score = hits - Math.hypot(cx - x, cy - y) / 235;
+      if (score > bestScore) {
+        bestScore = score;
+        best = {x: cx, y: cy, dx, dy};
       }
     }
   }
@@ -1426,12 +1461,17 @@ function runProbe(mode, steps) {
     let path = null;
     for (let i = 0; i < steps; i++) {
       if (mode === 'rub' && tailItem && i >= 18) {
-        path ??= tailProbePath(x, y);
-        const cycle = (i - 18) % 14 / 14;
+        if (!path || ((i - 18) % 6 === 0 && !tailContactAt(path.x, path.y))) {
+          path = tailProbePath(pointer.x, pointer.y) || path;
+        }
+        const cycle = (i - 18) % 12 / 12;
         const distance = (1 - Math.abs(cycle * 2 - 1) * 2) * 26 / css;
         if (path) {
-          pointer.x = path.x + distance * path.dx;
-          pointer.y = path.y + distance * path.dy;
+          const dx = path.x + distance * path.dx - pointer.x;
+          const dy = path.y + distance * path.dy - pointer.y;
+          const step = Math.min(1, 16 / (css * Math.hypot(dx, dy) || 1));
+          pointer.x += dx * step;
+          pointer.y += dy * step;
         }
       }
       sample(i);

@@ -1,6 +1,6 @@
 {
   "source": "design/hd/mera-hd.svg",
-  "sourceSha256": "35344df192aaf769d9c68f9accdc8acddc6db687262ee1d9fed12c8f4222aae4",
+  "sourceSha256": "08a4f4b0436cf4654d7c7d6ec04ff7c0500ca60aabe707abdb9a7308798456fb",
   "viewBox": [
     0,
     0,
@@ -104,6 +104,19 @@
       "bytes": 22736
     },
     {
+      "id": "face-pout",
+      "kind": "soft",
+      "layers": [
+        "face-pout"
+      ],
+      "onlyChildren": null,
+      "dropChildren": [
+        "poutEyes"
+      ],
+      "file": "face-pout.svg",
+      "bytes": 23955
+    },
+    {
       "id": "eyes-open",
       "kind": "eyes",
       "layers": [
@@ -118,6 +131,19 @@
       "bytes": 44136
     },
     {
+      "id": "eyes-pout",
+      "kind": "eyes",
+      "layers": [
+        "face-pout"
+      ],
+      "onlyChildren": [
+        "poutEyes"
+      ],
+      "dropChildren": null,
+      "file": "eyes-pout.svg",
+      "bytes": 44095
+    },
+    {
       "id": "eyes-closed",
       "kind": "eyes",
       "layers": [
@@ -127,17 +153,6 @@
       "dropChildren": null,
       "file": "eyes-closed.svg",
       "bytes": 22328
-    },
-    {
-      "id": "face-pout",
-      "kind": "soft",
-      "layers": [
-        "face-pout"
-      ],
-      "onlyChildren": null,
-      "dropChildren": null,
-      "file": "face-pout.svg",
-      "bytes": 48004
     },
     {
       "id": "ahoge",

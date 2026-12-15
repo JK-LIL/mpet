@@ -107,6 +107,7 @@ export const MESH_CELL = {
   limbs: 42,
   face: 34,
   'eyes-open': 28,
+  'eyes-pout': 28,
   'eyes-closed': 28,
   'face-pout': 34,
   'hair-wings': 44,

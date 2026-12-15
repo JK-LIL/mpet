@@ -278,9 +278,12 @@ poutMuzzle+=P('M343 570 C349 568 353 559 361 560 C367 561 369 565 374 563 Q380 5
 poutMuzzle+=S('M355 577 Q362 580 370 578','#fffaf5',2.6,.91);
 poutMuzzle+=noseArt;
 const poutCheekArt=poutCheek();
-const poutArt=poutCheekArt+T('translate(728 0) scale(-1 1)',poutCheekArt)
- +T('translate(253 463) rotate(2)',poutEye(irisLeft,5))
- +T('translate(475 460) scale(-1 1) rotate(-2)',poutEye(irisRight,-5))+poutMuzzle;
+const poutEyes=G(
+ T('translate(253 463) rotate(2)',poutEye(irisLeft,5))
+ +T('translate(475 460) scale(-1 1) rotate(-2)',poutEye(irisRight,-5)),
+ 'id="poutEyes"'
+);
+const poutArt=poutCheekArt+T('translate(728 0) scale(-1 1)',poutCheekArt)+poutEyes+poutMuzzle;
 const poutLayer=layerHidden('face-pout',poutArt);
 // The off-centre curl grows from the same part as the two swept bangs.
 // Keep the guide counts stable so the fringe and resting pose are unchanged.
