@@ -6,7 +6,9 @@
  *     ├─ haunches    胯/下腹     → 跟着身体
  *     ├─ chest-ruff  胸毛领      → 很软的次级运动
  *     ├─ limbs       前爪        → 跟着身体，但自己不怎么被拖
- *     ├─ face        眼/口/腮红  → 网格很硬，别变橡皮脸
+ *     ├─ face        腮红/口鼻    → 网格很硬，别变橡皮脸
+ *     ├─ eyes-open   睁眼         → 和脸同步跟随，快速被摸时压扁换闭眼
+ *     ├─ eyes-closed 闭眼         → 平时透明，闭眼时淡入
  *     ├─ hair-wings  两侧长发    → 跟着头走、被手带着飘
  *     ├─ hair-locks  中分刘海    → 跟着头走，发梢滞后
  *     ├─ ears        双耳        → 根部跟得紧、耳尖滞后最多
@@ -72,6 +74,9 @@ export const FOLLOWERS = [
   {id: 'chest-ruff', followWeight: 0.62, touch: 0.45, pressScale: 0.65, kScale: 0.85, clampScale: 1.25},
   {id: 'limbs', followWeight: 0.55, touch: 0.22, pressScale: 0.3, kScale: 1.2, clampScale: 0.8, pinBottom: 0.6},
   {id: 'face', followWeight: 0.86, touch: 0.25, pressScale: 0.3, kScale: 2.2, clampScale: 0.55},
+  // 眼睛单独成件：跟随头部的权重跟脸一致，但自身几乎不被手指直接拖走。
+  {id: 'eyes-open', followWeight: 0.86, touch: 0.12, pressScale: 0.1, kScale: 2.4, clampScale: 0.55},
+  {id: 'eyes-closed', followWeight: 0.86, touch: 0.12, pressScale: 0.1, kScale: 2.4, clampScale: 0.55},
   {id: 'hair-wings', followCfg: 'followHair', tipCfg: 'hairTipLag', touch: 0.82, pressScale: 0.6, tipFlow: 0.55, kScale: 0.75, clampScale: 1.6},
   {id: 'hair-locks', followCfg: 'followHair', tipCfg: 'hairTipLag', touch: 0.58, pressScale: 0.5, tipFlow: 0.3, kScale: 0.95, clampScale: 1.2},
   {id: 'tail', followCfg: 'followTail', tipCfg: 'tailTipLag', touch: 0.55, pressScale: 0.5, kScale: 0.85, clampScale: 1.7},

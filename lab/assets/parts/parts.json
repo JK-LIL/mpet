@@ -1,6 +1,6 @@
 {
   "source": "design/hd/mera-hd.svg",
-  "sourceSha256": "e856422c7702f021a569bba14fa5b6715acf57360f94588d79fd86e146ed5f5c",
+  "sourceSha256": "5408f779bb07de0fec9e891f312d91701ecb4a7b74f8e8902761dc386b1a6a6a",
   "viewBox": [
     0,
     0,
@@ -96,9 +96,37 @@
         "face"
       ],
       "onlyChildren": null,
-      "dropChildren": null,
+      "dropChildren": [
+        "eyeLeft",
+        "eyeRight"
+      ],
       "file": "face.svg",
-      "bytes": 45888
+      "bytes": 21793
+    },
+    {
+      "id": "eyes-open",
+      "kind": "eyes",
+      "layers": [
+        "face"
+      ],
+      "onlyChildren": [
+        "eyeLeft",
+        "eyeRight"
+      ],
+      "dropChildren": null,
+      "file": "eyes-open.svg",
+      "bytes": 43193
+    },
+    {
+      "id": "eyes-closed",
+      "kind": "eyes",
+      "layers": [
+        "closed-eyes"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "eyes-closed.svg",
+      "bytes": 21385
     },
     {
       "id": "ahoge",

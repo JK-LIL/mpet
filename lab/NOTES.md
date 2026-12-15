@@ -118,3 +118,153 @@ Live2D Cubism 的物理模拟里，头发和丝带不是被手指直接推网格
 - [CN113064539B 专利 PDF](http://patentimages.storage.googleapis.com/be/60/0f/de85bc0ef879b7/CN113064539B.pdf)
 - [Rapier · Soft-bodies](https://www.rapier.rs/docs/user_guides/c/soft_bodies)
 - [Blender Manual · Maintain Volume Constraint](https://docs.blender.org/manual/en/latest/animation/constraints/transform/maintain_volume.html)
+
+---
+
+# 第二轮（2026-12-15）：斜向网格、耳朵、尾巴、快速抚摸
+
+用户反馈：“触碰宠物会有斜向网格”“摸头/耳朵时耳朵会下来”“添加摸尾巴的特化”“快速摸的时候宠物会主动尝试伸脖子并闭眼”。
+
+## 6. 斜向网格不是测试问题，是 Canvas 2D 的固有毛病
+
+### 6.1 现象与根因
+
+静止时用 `?static=1` 整张绘制，画面完全干净；一旦某个部件进入网格变形，脸、眼睛、
+头发、胸毛上就会出现淡淡的斜线（三角形边）。把同一个 `?probe=tilt&only=face`
+的 `grow` 分别设为 1.0、1.005、1.02、1.04、1.25：
+
+- `grow=1`：相邻三角形边缘的抗锯齿覆盖不足，出现亮缝；
+- `grow=1.04/1.25`：细缝少了，但半透明像素被重复合成，腮红/绒毛出现重影，
+  重叠带内的纹理外推对不上，网格仍然可见；
+- 任何 `grow` 都无法同时避免“缝”和“重影”。
+
+结论：**逐三角形 `clip + drawImage` 的 Canvas 2D 网格做不到无接缝**。
+之前的 `grow` 调整只能让人眼好受一点，不是修复。
+
+### 6.2 方案：WebGL2 网格
+
+把每个部件作为一张纹理，节点位置、UV、索引上传一次，把整张三角网格一次 `drawElements`：
+
+- 共享边只光栅化一次，不存在重叠合成；
+- 不需要 `clip()`，不存在裁剪边缘抗锯齿细缝；
+- 纹理上传时预乘 alpha，混合用 `ONE, ONE_MINUS_SRC_ALPHA`；
+- 1.5× 超采样贴图生成 mipmap，缩小显示时不闪烁；
+- 呼吸在顶点着色器做整体缩放；没有形变的部件只画一个 quad；形变部件才画网格；
+- 指针圈、网格调试线、尾巴爱心放在独立 `#overlay` 2D canvas 上，不参与变形。
+
+`lab/js/gl.js` 是渲染器；`lab/js/main.js` 优先创建它，失败或上下文丢失时克隆一个
+同 id 的干净 canvas 并退回 Canvas2D。实测 `?renderer=canvas` 仍能完整运行（网格线会回来）。
+
+### 6.3 无头环境：PRoot 拒绝了 SwiftShader 的 JIT 映射
+
+本轮开始时，无头 Chromium 的 WebGL1/2 都在 1~3 帧后 `CONTEXT_LOST_WEBGL`、GPU abort。
+队友 `gl-fixer`（zq-gpt/gpt-6.3-astra）定位到 Android PRoot 下：
+
+- SwiftShader 为 `/memfd:swiftshader_jit` 申请 RW 私有映射，随后 `mprotect(RX)` 返回 EACCES；
+- GPU 进程 abort，exit_code=6，浏览器收到 context lost；
+- 所有常见 flags（--use-angle=swiftshader、--disable-gpu-watchdog、--no-sandbox 等）都无效。
+
+修复：按 SwiftShader 上游的 Android 路径，只把该私有命名映射改成匿名映射，保留原 RW→RX
+切换。`tools/swiftshader-proot.c` 是一个只拦截 `mmap64` 的 LD_PRELOAD 兼容库，
+`tools/check-headless-gl.cjs` 每次启动时用 gcc 编译它，仅对 Playwright 的浏览器进程树设置。
+参考：[SwiftShader · ExecutableMemory.cpp](https://github.com/google/swiftshader/blob/master/src/Reactor/ExecutableMemory.cpp)。
+
+验收：WebGL2 连续 10.005s（236 帧）、WebGL1 10.021s（235 帧），均 `lost:false err:0`，
+截图中心与 readPixels 一致；真实 App 连续 10 秒也保持 `isContextLost() === false`。
+该 shim 仅适用于当前 arm64 glibc + 捆绑 Chromium + 可信本地页面，默认 `chromium.launch()` 仍然会丢上下文；
+真机上直接用原生 WebGL。
+
+## 7. 耳朵下压
+
+- 耳朵不需要拆成两张图：`ears` 中间没有颜料，同一条网格按 `ox` 分成左右两半，
+  以耳根为轴做**目标旋转**（左耳逆时针、右耳顺时针），耳尖离轴远，因此垂得更明显；
+- 旋转叠在身体位移采样上，头歪/头沉时耳朵仍然跟着头；
+- 触摸区域决定下压量：摸头时两耳都压；摸中一只耳朵时该侧 0.95，另一侧 0.3；
+  摸尾巴时反而轻微竖起（负 fold），并伴随耳朵轻颤；
+- 面板「耳朵下压」乘在 fold 上，设 0 即关闭。最大角度还受 `driveEars()` 里的 clamp 限制，
+  不会转成奇怪的方向。
+
+实测：普通按头（press，`mood.earL=0.7`）ears 最大位移约 96px；
+慢速自动摸头约 61px（`earL≈0.40`）；摸左耳（`earL≈0.97, earR≈0.30`）约 150px；
+松手后 4 秒残余 0.00px。
+
+## 8. 摸尾巴的特化
+
+### 8.1 先知道手指摸的是尾巴
+
+`loader.js` 给每个部件额外生成一个约 220px 的 alpha 掩码 `hit`。主循环每帧从上到下
+检查 `scene.items` 的可见部件，把触点反推回静止坐标后采样 alpha；最上层有颜料的部件
+就是命中的部位。映射规则：
+
+- `tail → tail`；`ears → ear-left / ear-right`；
+- `ahoge / hair-* / face / eyes-* → head`；
+- `limbs → paw`；`chest-ruff / haunches / body(y 低于头线) → body`。
+
+中心没命中时再补 18px 的一圈，快速滑过发丝/毛尖边缘不会掉触。这是一个“部件级”的
+命中测试，不改变物理接触本身。
+
+### 8.2 尾巴专属反应
+
+进入 `tail` 区域后，`mood.tail` 在按住期间逐渐累积（速度越快越高）：
+
+- `reactions.js` 给尾巴叠一层更快的摇尾巴（幅度约为普通摆动的 3 倍）；
+- 在触点 230px 范围内施加**切向旋流 + 朝手指收拢**的位移，让尾巴追着手指卷，
+  其余部分由 PBD 距离/弯曲约束把形状带顺；
+- `updateHeadPose` 让头向尾巴方向偏 14px、转 0.055rad，像回头看一眼；
+- 耳朵轻微竖起并轻颤（对比摸头时的下压，能明显看出“这次摸的是尾巴”）；
+- overlay 上生成粉/紫爱心粒子，最多 28 个；粒子大小/漂移速度按 `cam.dpr / cam.s`
+  换算成固定屏幕尺寸（否则手机镜头上会小得看不见）。
+
+面板「尾巴反应」为 0 时不会触发旋流/爱心/竖耳。实测 `?probe=tail&steps=100`：
+尾巴最大位移约 20px、5 个爱心、头 y≈-2~-4px、ears fold≈-0.09。
+
+## 9. 快速抚摸：伸脖子 + 闭眼
+
+### 9.1 怎么判定“快速”
+
+最初用世界单位速度阈值，但手机上镜头 `s` 只有约 0.42，桌面约 1.12；
+同一个阈值在手机上会过于容易触发。改为**屏幕 CSS 像素/秒**：
+
+- 速度优先来自 `pointermove` 事件的时间戳（不依赖帧率，也不会因为 rAF 掉帧漏掉快滑）；
+- 帧间位移作为探针/掉帧时的补充；
+- 停止滑动后，事件速度在 300ms 内线性衰减（手机触控事件常被合批/延迟）；
+- 在头/耳上 `cssSpeed > 500` 持续约 0.1s 触发，`fastHold` 保留 0.5s，
+  避免两下笔画之间闪回睁眼。
+
+慢速 `auto` 摸头（约 40 CSS px/s）实测 `fast=0`，不会闭眼；
+`fast` 探针约 1130 CSS px/s，`fast=1`。阈值和反应强度都可在代码/`?set=fastPet:...` 调。
+
+### 9.2 伸脖子
+
+触发时 `headPose` 的目标从“头沉 7px”改为 `ty = -27 * fastAmt`（上限 -30），
+同时向手的方向多靠 5px；弹簧刚度从 150 提到最多 205。
+身体网格的头部区域（`HEAD_ZONE_TOP/BOTTOM` 的平滑过渡带）被整体上提，
+这段过渡刚好被胸毛领盖住，画面上就是头抬起、颈部拉长；松手后弹簧回弹。
+
+### 9.3 闭眼与矢量母版 r7
+
+眼睛从 `face` 里拆成 `eyes-open` 和 `eyes-closed`：
+
+- 设计母版 r7 新增隐藏图层 `closed-eyes`：纯矢量（上挑闭眼弧、外眼角睫毛、眉形、轻眼窝阴影）；
+- 默认睁眼渲染与 r6 逐像素一致（差异 0 px）；
+- 运行时闭合：用 WebGL 顶点 uniform 把睁眼绕 `y=459`（跟随头部位移）纵向压到 10%，
+  同时交叉淡入闭眼层（`alpha = smooth((eyes-0.64)/0.07)` 出、`smooth((eyes-0.67)/0.07)` 入）；
+  Canvas2D 退路用等价的 2D 变换；这样看起来像眼皮合上，而不是两张图叠在一起淡入淡出；
+- r7 仍保留旧版本 r6 在 `revisions/r6/`，没有覆盖任何旧设计；`revisions/r7/` 和根目录都保存了新母版。
+
+## 10. 这一轮的验证
+
+- `tools/check-headless-gl.cjs`：WebGL1/2 各 10 秒不丢上下文；
+- 真实 App 10 秒 WebGL：无丢失、无 pageerror；
+- 强制 `WEBGL_lose_context`：切换到新 canvas + Canvas2D，手势仍能生效（`earL` 继续响应）；
+- 网格精度切换（标准 → 省电 → 标准）：能重建所有部件网格与 GPU 资源；
+- 回归：`?probe=verify` 身体按压 11.8px，4 秒残余 0.00px；`?probe=dragdown` 不崩；
+- 渲染：`?probe=press` 的高倍局部截图里脸/眼睛/胸毛没有三角形边，`?renderer=canvas` 可复现旧网格；
+- 性能（无头 SwiftShader，三次）：idle 3.27~3.48ms/帧（sim 3.0~3.2 / draw 0.25~0.28），
+  press 5.48~6.03ms/帧（sim 5.0~5.6 / draw 0.42~0.45）；这是软件渲染，仅作相对参考。
+
+## 11. 这轮新增参考
+
+- [SwiftShader · ExecutableMemory.cpp（Android 匿名映射路径）](https://github.com/google/swiftshader/blob/master/src/Reactor/ExecutableMemory.cpp)
+- [Live2D 编辑手册 · 物理模拟设置](https://docs.live2d.com/zh-CHS/cubism-editor-manual/physical-operation-setting/)（上一轮已引用；参数驱动 + 二级运动）
+- [CN113064539B 专利](http://patentimages.storage.googleapis.com/be/60/0f/de85bc0ef879b7/CN113064539B.pdf)（滑动方向驱动毛发弯曲的参考，上一轮已引用）

@@ -15,6 +15,7 @@ const C = (x,y,a,c,o=1,attrs='') => E(x,y,a,a,c,o,attrs);
 const G = (content,attrs='') => `<g ${attrs}>${content}</g>\n`;
 const T = (tr,content) => G(content,`transform="${tr}"`);
 const layer = (id,s) => G(s,`id="${id}" inkscape:groupmode="layer" inkscape:label="${id}"`);
+const layerHidden = (id,s) => G(s,`id="${id}" inkscape:groupmode="layer" inkscape:label="${id}" style="display:none"`);
 const clip = (id,s) => G(s,`clip-path="${url(id)}"`);
 const blur = (s,n=4) => G(s,`filter="${url('b'+n)}"`);
 const use = (id,tr='') => `<use href="#${id}" transform="${tr}"/>`;
@@ -195,7 +196,7 @@ function eye(sign){
  return e;
 }
 let face=mirror('blushedFur',E(204,539,80,46,'@rose',.75)+E(202,544,59,29,'@rose',.5)+S('M175 545 l7 -10 M188 548 l8 -12 M203 549 l6 -9','#da808e',2.5,.61)+C(161,532,3.1,'#fff7ea',.83)+C(171,527,1.9,'#fff7ea',.95));
-face+=T('translate(253 459)',G(eye(1),'id="irisStudy"'))+T('translate(475 459) scale(-1 1)',eye(-1));
+face+=G(G(eye(1),'id="irisStudy"'),'id="eyeLeft" transform="translate(253 459)"')+G(eye(-1),'id="eyeRight" transform="translate(475 459) scale(-1 1)"');
 R('muzzle','fffef9 fffdf8/.98 fff8f4/.7 fff7f4/0',.5,.42,.55);
 R('truffle','ffcac1 eb8e93 b95872 783e61',.43,.16,.89);
 let muzzle=E(364,577,92,34,'@ao',.43)+E(364,581,49,29,'@muzzle')+E(364,588,25,9,'@rose',.64);
@@ -205,6 +206,31 @@ muzzle+=S('M364 544 L364 559 C359 572 342 572 335 562 M364 559 C370 572 387 572 
 const nose='M346 531 C349 523 377 523 382 530 Q385 537 371 547 Q364 553 357 547 Q343 538 346 531Z';
 muzzle+=blur(T('translate(0 4)',P(nose,'#9a5972',.53)),2)+P(nose,'@truffle')+S(nose,'#94506c',1.35,.84)+P('M348 535 Q355 532 358 543 Q355 539 352 540Z M380 535 Q373 532 370 543 Q374 539 376 540Z','#8d425e',.87)+E(358,530,6,2.4,'#fff2e8',.89)+C(368,530,1.6,'#fff3ea',.8);
 face+=G(muzzle,'id="muzzleAndSmile"');
+// Closed-eye state, kept as its own vector layer so the runtime can swap it in
+// for quick petting (and later blinks) without repainting the face.
+// It lives hidden in the master plate; the exporter emits it as its own part.
+function closedEye(){
+ let e=E(-1,8,74,55,'@ao',.16);
+ // Soft socket contour where the round open eye used to sit.
+ e+=blur(S('M-52 11 C-42 -14 -20 -29 5 -29 C28 -28 47 -12 59 12','#c4869b',9,.2),4);
+ // The closed lid: a relaxed upward arc with a heavier outer lash root.
+ e+=S('M-56 9 C-45 -18 -20 -33 5 -32 C29 -31 48 -14 61 10','@lashes',7.4,.98);
+ // Lid crease and the same brow as the open eye.
+ e+=S('M-34 -43 C-13 -58 17 -59 38 -42','#c58ca2',2,.32);
+ e+=P('M-47 -62 Q-28 -87 2 -77 Q-25 -78 -47 -62','#9c7c9e',.72);
+ // A soft highlight along the upper lid keeps the line from looking inked flat.
+ e+=S('M-37 -22 C-21 -37 6 -41 30 -29','#fbe8f1',1.6,.5);
+ // Outer lash fan, tapering into the corner.
+ e+=P('M-50 1 Q-63 -3 -71 -15 Q-61 -10 -53 -8 Q-48 -6 -45 -2 Z','@lashes');
+ e+=P('M-44 -8 Q-55 -20 -57 -34 Q-48 -22 -38 -14 Z','@lashes');
+ e+=P('M-34 -19 Q-40 -33 -37 -45 Q-31 -32 -25 -25 Z','@lashes');
+ e+=P('M55 4 Q63 9 68 17 Q59 13 50 10 Z','@lashes',.9);
+ // Whisper of a lower lid so the closed eye still has weight.
+ e+=S('M-31 25 C-9 34 18 33 39 22','#b97f95',1.7,.28);
+ return e;
+}
+const closedEyesArt=T('translate(253 459)',closedEye())+T('translate(475 459) scale(-1 1)',closedEye());
+const closedEyesLayer=layerHidden('closed-eyes',closedEyesArt);
 // The off-centre curl grows from the same part as the two swept bangs.
 // Keep the guide counts stable so the fringe and resting pose are unchanged.
 R('curlLight','fffefa fffdf6 f7f1fb e3d9f0 c4b2dc',.48,.27,.73);
@@ -318,7 +344,7 @@ const draw=hair=>`<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http:/
 <title>Mera | Pearl-white blob form</title>
 <desc>Front-facing seated creature with fox ears, violet irises, a feathered chest ruff and a plumed tail. Iris, paw and resting pose studies.</desc>
 <defs>${defs}</defs>
-${layer('background',bg)}${layer('ground-shadow',ground)}${layer('tail',tail)}${layer('haunches',hips)}${layer('ears',ears)}${layer('body',body)}${layer('chest-ruff',bib)}${layer('limbs',feet)}${layer('face',face)}${layer('ahoge',hair)}${layer('layout',sheet)}</svg>\n`;
+${layer('background',bg)}${layer('ground-shadow',ground)}${layer('tail',tail)}${layer('haunches',hips)}${layer('ears',ears)}${layer('body',body)}${layer('chest-ruff',bib)}${layer('limbs',feet)}${layer('face',face)}${closedEyesLayer}${layer('ahoge',hair)}${layer('layout',sheet)}</svg>\n`;
 const svg=draw(crown);
 writeFileSync(output,svg);
 console.log('Mera SVG:', Buffer.byteLength(svg),'bytes');

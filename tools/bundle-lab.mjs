@@ -22,7 +22,7 @@ const LAB = join(ROOT, 'lab');
 const OUT = join(ROOT, 'dist');
 
 /** 拼装顺序 = 依赖顺序 */
-const JS_ORDER = ['util.js', 'config.js', 'physics.js', 'warp.js', 'scene.js', 'reactions.js', 'main.js'];
+const JS_ORDER = ['util.js', 'config.js', 'physics.js', 'warp.js', 'gl.js', 'scene.js', 'reactions.js', 'main.js'];
 
 function stripModuleSyntax(src, name) {
   return src
@@ -92,6 +92,24 @@ function alphaBounds(canvas) {
 
 const RS = 1.5;
 
+/** 低分辨率 alpha 掩码：只判断手指压在哪块颜料上（和 lab/js/loader.js 保持一致） */
+function buildHitMask(crop) {
+  const scale = Math.min(1, 220 / Math.max(crop.width, crop.height));
+  const w = Math.max(1, Math.round(crop.width * scale));
+  const h = Math.max(1, Math.round(crop.height * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const cx = c.getContext('2d', {willReadFrequently: true});
+  cx.imageSmoothingEnabled = true;
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(crop, 0, 0, w, h);
+  const data = cx.getImageData(0, 0, w, h).data;
+  const alpha = new Uint8Array(w * h);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+  return {w, h, data: alpha};
+}
+
 async function loadParts() {
   const ids = ${JSON.stringify(Object.keys(embed))};
   const imgs = ids.map((id) => svgToImage(EMBEDDED[id].svg));
@@ -112,7 +130,7 @@ async function loadParts() {
     crop.height = b.h;
     crop.getContext('2d').drawImage(full, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
     const wb = {x: b.x / RS, y: b.y / RS, w: b.w / RS, h: b.h / RS};
-    out.push({id, kind: EMBEDDED[id].kind, canvas: crop, pr: RS, offset: {x: wb.x, y: wb.y}, bounds: wb});
+    out.push({id, kind: EMBEDDED[id].kind, canvas: crop, hit: buildHitMask(crop), pr: RS, offset: {x: wb.x, y: wb.y}, bounds: wb});
   }
   return out;
 }
@@ -132,6 +150,7 @@ async function loadParts() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mera · 动效 Lab（单文件版）</title>
+<link rel="icon" href="data:,">
 <style>
 ${css}
 </style>

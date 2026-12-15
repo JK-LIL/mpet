@@ -39,6 +39,11 @@ export const DEFAULTS = {
   tailTipLag: 0.2,
   hairTipLag: 0.28, // 发梢滞后：越大越像被风拖着
   hairSway: 1, // 摸头时头发摆动的幅度倍率
+
+  // ---- 性格反应 ----
+  earFold: 1, // 摸头/摸耳时耳朵下压的幅度（0 = 不下压，1 = 标准，1.5 = 完全贴下去）
+  tailPet: 1, // 摸尾巴的专属反应强度（卷尾/摇摆/爱心）
+  fastPet: 1, // 快速抚摸的特化反应强度（伸脖子 + 闭眼）
 };
 
 export const SCHEMA = [
@@ -71,6 +76,14 @@ export const SCHEMA = [
     ],
   },
   {
+    group: '性格反应',
+    keys: [
+      {k: 'earFold', label: '耳朵下压', min: 0, max: 1.5, step: 0.05},
+      {k: 'tailPet', label: '尾巴反应', min: 0, max: 1.5, step: 0.05},
+      {k: 'fastPet', label: '快速抚摸反应', min: 0, max: 1.5, step: 0.05},
+    ],
+  },
+  {
     group: '部件跟随',
     keys: [
       {k: 'followHair', label: '头发跟随', min: 0, max: 1, step: 0.01},
@@ -93,6 +106,8 @@ export const MESH_CELL = {
   'chest-ruff': 54,
   limbs: 42,
   face: 34,
+  'eyes-open': 28,
+  'eyes-closed': 28,
   'hair-wings': 44,
   'hair-locks': 40,
   ears: 50,

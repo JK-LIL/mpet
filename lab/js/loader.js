@@ -63,6 +63,28 @@ function alphaBounds(canvas) {
   return {x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1};
 }
 
+
+/**
+ * 低分辨率 alpha 掩码：只用于判断手指压在哪块颜料上。
+ * 全尺寸每帧逐部件 getImageData 太贵，裁到 220px 左右足够区分耳朵、尾巴和身体。
+ */
+function buildHitMask(crop) {
+  const scale = Math.min(1, 220 / Math.max(crop.width, crop.height));
+  const w = Math.max(1, Math.round(crop.width * scale));
+  const h = Math.max(1, Math.round(crop.height * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const cx = c.getContext('2d', {willReadFrequently: true});
+  cx.imageSmoothingEnabled = true;
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(crop, 0, 0, w, h);
+  const data = cx.getImageData(0, 0, w, h).data;
+  const alpha = new Uint8Array(w * h);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+  return {w, h, data: alpha};
+}
+
 /**
  * @param {string} base 部件目录
  * @returns {Promise<Array>} [{id, kind, canvas, offset:{x,y}, bounds:{x,y,w,h}}]
@@ -102,6 +124,7 @@ export async function loadParts(base = 'assets/parts') {
       id: p.id,
       kind: p.kind,
       canvas: crop,
+      hit: buildHitMask(crop),
       pr: RS, // 位图像素 / 世界单位
       offset: {x: worldBounds.x, y: worldBounds.y},
       bounds: worldBounds,
