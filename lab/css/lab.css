@@ -144,6 +144,30 @@ html, body {
   box-shadow: 0 1px 3px rgba(80, 50, 130, .25);
 }
 
+.layers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 8px;
+  padding-bottom: 4px;
+}
+.layer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.layer input { margin: 0; width: 11px; height: 11px; accent-color: var(--accent); }
+.layer i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(80, 50, 130, .25);
+  flex: none;
+}
+.layer span { white-space: nowrap; }
+
 #panel footer {
   display: flex;
   flex-wrap: wrap;
@@ -236,6 +260,30 @@ button.on {
   #panelBody { display: none; }
   #panel.sheet #panelBody { display: block; }
   #panel header { padding: 6px 10px; }
-  #panel footer { justify-content: center; }
+  .layers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 8px;
+  padding-bottom: 4px;
+}
+.layer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.layer input { margin: 0; width: 11px; height: 11px; accent-color: var(--accent); }
+.layer i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(80, 50, 130, .25);
+  flex: none;
+}
+.layer span { white-space: nowrap; }
+
+#panel footer { justify-content: center; }
   #hint { bottom: 84px; }
 }

@@ -15,6 +15,9 @@
  *   partedLocks  → 中分的空气刘海（跟着头走）
  * 所以拆成 hair（不含 springCurls）与 ahoge（只含 springCurls）两个部件。
  *
+ * r7: 把原来合在一起的 body 再拆成 haunches / body / chest-ruff / limbs / face，
+ * 这样每个部件可以有自己的刚度、跟随延迟和被摸时的影响权重。
+ *
  * 输出：
  *   lab/assets/parts/<part>.svg
  *   lab/assets/parts/parts.json
@@ -35,8 +38,12 @@ const OUT = join(ROOT, 'lab', 'assets', 'parts');
 export const PARTS = [
   {id: 'shadow', kind: 'shadow', layers: ['ground-shadow']},
   {id: 'tail', kind: 'chain', layers: ['tail']},
+  {id: 'haunches', kind: 'soft', layers: ['haunches']},
   {id: 'ears', kind: 'spring', layers: ['ears']},
-  {id: 'body', kind: 'soft', layers: ['haunches', 'body', 'chest-ruff', 'limbs', 'face']},
+  {id: 'body', kind: 'soft', layers: ['body']},
+  {id: 'chest-ruff', kind: 'soft', layers: ['chest-ruff']},
+  {id: 'limbs', kind: 'soft', layers: ['limbs']},
+  {id: 'face', kind: 'soft', layers: ['face']},
   {id: 'hair', kind: 'soft', layers: ['ahoge'], dropChildren: ['springCurls']},
   {id: 'ahoge', kind: 'spring', layers: ['ahoge'], onlyChildren: ['springCurls']},
 ];

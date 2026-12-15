@@ -35,6 +35,17 @@
       "bytes": 87681
     },
     {
+      "id": "haunches",
+      "kind": "soft",
+      "layers": [
+        "haunches"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "haunches.svg",
+      "bytes": 24307
+    },
+    {
       "id": "ears",
       "kind": "spring",
       "layers": [
@@ -49,16 +60,45 @@
       "id": "body",
       "kind": "soft",
       "layers": [
-        "haunches",
-        "body",
-        "chest-ruff",
-        "limbs",
-        "face"
+        "body"
       ],
       "onlyChildren": null,
       "dropChildren": null,
       "file": "body.svg",
-      "bytes": 176323
+      "bytes": 87395
+    },
+    {
+      "id": "chest-ruff",
+      "kind": "soft",
+      "layers": [
+        "chest-ruff"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "chest-ruff.svg",
+      "bytes": 69230
+    },
+    {
+      "id": "limbs",
+      "kind": "soft",
+      "layers": [
+        "limbs"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "limbs.svg",
+      "bytes": 25523
+    },
+    {
+      "id": "face",
+      "kind": "soft",
+      "layers": [
+        "face"
+      ],
+      "onlyChildren": null,
+      "dropChildren": null,
+      "file": "face.svg",
+      "bytes": 45888
     },
     {
       "id": "hair",

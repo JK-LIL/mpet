@@ -54,6 +54,10 @@ export class SoftMesh {
     this.constraints = [];
     /** 对指针的敏感度：头发这类"覆盖物"应该少自作主张，多跟着头走 */
     this.touchScale = 1;
+    /** 刚度倍率：脸的网格要硬一些，别变成橡皮脸 */
+    this.kScale = 1;
+    /** 位移上限倍率（相对 P.maxPush） */
+    this.clampScale = 1;
 
     const idx = (c, r) => r * (this.cols + 1) + c;
 
@@ -166,12 +170,40 @@ export class SoftMesh {
     const iters = P.iterations;
     for (let it = 0; it < iters; it++) {
       this._solveDistance(P);
-      if (pointer && pointer.active) this.touch(pointer, P);
-      this._solveTargets(P);
       this._solvePins();
     }
 
-    // ---- 摩擦：让速度随时间衰减（Verlet 里靠阻尼已经做了，这里补一点） ----
+    // 目标位姿（头姿态 / 父级跟随）每个子步只拉一次。
+    // 如果也跟着迭代重复，权重 0.34 × 4 次 ≈ 81%，手指根本按不出坑。
+    this._solveTargets(P);
+    this._solvePins();
+
+    // ---- 手指接触 ----
+    // 每个子步只施加一次，而且放在约束/目标之后：
+    // 这样按下去的形变才不会被目标位姿立刻拉回去。
+    // （之前写在迭代里，等于被放大 iterations × substeps 次，
+    //  手指一拖就把整只拖走 —— 那就是"往下摸直接崩"的根因。）
+    if (pointer && pointer.active) this.touch(pointer, P);
+
+    // ---- 位移安全阀 ----
+    // 以"目标位姿"（tx,ty：头部姿态 / 父级位移 + 自身静止位）为中心，
+    // 把每个质点夹在 maxPush 之内。拖拽再剧烈也不可能把角色拉出画外。
+    this._clampToTarget(P);
+  }
+
+  /** 把质点限制在距目标位姿一定范围内 */
+  _clampToTarget(P) {
+    const lim = Math.max(1, P.maxPush * (this.clampScale ?? 1));
+    for (const p of this.parts) {
+      const dx = p.x - p.tx;
+      const dy = p.y - p.ty;
+      const d = Math.hypot(dx, dy);
+      if (d > lim) {
+        const s = lim / d;
+        p.x = p.tx + dx * s;
+        p.y = p.ty + dy * s;
+      }
+    }
   }
 
   _solveDistance(P) {
@@ -182,8 +214,9 @@ export class SoftMesh {
       const a = parts[c.i];
       const b = parts[c.j];
 
-      const w =
-        c.kind === 's' ? P.kStruct : c.kind === 'x' ? P.kShear : P.kBend;
+      let w = c.kind === 's' ? P.kStruct : c.kind === 'x' ? P.kShear : P.kBend;
+      w *= this.kScale;
+      if (w > 1) w = 1;
       if (w <= 0) continue;
 
       let dx = b.x - a.x;

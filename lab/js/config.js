@@ -19,10 +19,10 @@ export const DEFAULTS = {
   kBend: 0.12,
 
   // ---- 摸头交互 ----
-  pressForce: 60,
-  friction: 0.42,
+  pressForce: 46,
+  friction: 0.34,
   radius: 46, // 单位是**屏幕像素**，换算成世界坐标时会按画布缩放
-  maxPush: 44,
+  maxPush: 30, // 单个质点偏离目标位姿的上限；摸头再狠也不会把整只拖走
 
   // ---- 呼吸 ----
   breathAmp: 0.012,
@@ -83,6 +83,10 @@ export const SCHEMA = [
 /** 每个部件的网格密度（世界单位：格子边长，越小越细腻越慢） */
 export const MESH_CELL = {
   body: 54,
+  haunches: 62,
+  'chest-ruff': 54,
+  limbs: 42,
+  face: 34,
   hair: 58,
   ears: 50,
   tail: 62,

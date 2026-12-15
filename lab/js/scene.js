@@ -3,14 +3,20 @@
  *
  * 结构上是父子关系：
  *   body（主体软体，一切的根）
- *     ├─ hair   刘海        → 跟着头走，但有一点点延迟
- *     ├─ ears   双耳        → 根部跟得紧、耳尖滞后最多
- *     ├─ tail   尾巴        → 根跟得紧、尾尖滞后最多
- *     └─ ahoge  呆毛        → 同上
+ *     ├─ haunches    胯/下腹     → 跟着身体
+ *     ├─ chest-ruff  胸毛领      → 很软的次级运动
+ *     ├─ limbs       前爪        → 跟着身体，但自己不怎么被拖
+ *     ├─ face        眼/口/腮红  → 网格很硬，别变橡皮脸
+ *     ├─ hair        刘海        → 跟着头走，带一点延迟
+ *     ├─ ears        双耳        → 根部跟得紧、耳尖滞后最多
+ *     ├─ tail        尾巴        → 根跟得紧、尾尖滞后最多
+ *     └─ ahoge       呆毛        → 同上
  *
- * 子部件的驱动方式：每帧把「父级在该点的位移」采样出来，作为自己的目标位置
+ * 子部件的驱动方式：每个子步把「父级在该点的位移」采样出来，作为自己的目标位置
  * （tx,ty），再乘一个跟随权重。权重从根到尖递减，就自然产生了滞后和甩动。
- * 这比写死动画好：摸头时头发耳朵会自己跟上来。
+ *
+ * 每个部件都有自己的刚度 / 位移上限 / 被摸敏感度，所以摸头时不是"整只一起动"：
+ * 头会歪、刘海会跟、胸毛会晃、爪子基本不动。
  */
 
 import {SoftMesh} from './physics.js';
@@ -48,8 +54,30 @@ export function sampleDisp(mesh, x, y) {
 }
 
 /**
+ * 跟随件配置。
+ *  - followCfg  : 可调参数名（面板里的滑杆）
+ *  - followWeight: 不暴露到面板的固定跟随权重
+ *  - tipCfg     : 尖端滞后的参数名
+ *  - touch      : 被手指直接影响的敏感度（0=完全跟着父级，1=直接受力）
+ *  - kScale     : 自身刚度倍率
+ *  - clampScale : 相对 P.maxPush 的位移上限倍率
+ *  - pinBottom  : 底部钉住（爪子坐在垫面上）
+ */
+export const FOLLOWERS = [
+  {id: 'haunches', followWeight: 0.78, touch: 0.35, kScale: 1.0, clampScale: 1},
+  {id: 'ears', followCfg: 'followEars', tipCfg: 'earTipLag', touch: 0.45, kScale: 0.95, clampScale: 1.5},
+  {id: 'chest-ruff', followWeight: 0.62, touch: 0.28, kScale: 0.85, clampScale: 1.25},
+  {id: 'limbs', followWeight: 0.55, touch: 0.22, kScale: 1.2, clampScale: 0.8, pinBottom: 0.6},
+  {id: 'face', followWeight: 0.86, touch: 0.35, kScale: 2.2, clampScale: 0.55},
+  {id: 'hair', followCfg: 'followHair', touch: 0.3, kScale: 0.9, clampScale: 1.3},
+  {id: 'tail', followCfg: 'followTail', tipCfg: 'tailTipLag', touch: 0.55, kScale: 0.85, clampScale: 1.7},
+  {id: 'ahoge', followCfg: 'followAhoge', tipCfg: 'ahogeTipLag', touch: 0.8, kScale: 0.8, clampScale: 1.7},
+];
+
+/**
  * @param {Array} parts loader 返回的部件
  * @param {object} P 参数
+ * @param {number} quality 网格密度倍率
  */
 export function buildScene(parts, P, quality = 1) {
   const byId = new Map(parts.map((p) => [p.id, p]));
@@ -66,6 +94,7 @@ export function buildScene(parts, P, quality = 1) {
     mesh: new SoftMesh({bounds: bodyPart.bounds, cell: MESH_CELL.body * quality, pad: 10}),
     dynamic: true,
     follow: null,
+    visible: true,
   };
   // 坐在地上：底部一条 pinned，脚不会滑走
   const b = bodyPart.bounds;
@@ -75,18 +104,17 @@ export function buildScene(parts, P, quality = 1) {
   itemById.set('body', bodyItem);
 
   // ---------- 跟随型部件 ----------
-  const followers = [
-    {id: 'hair', cfg: 'followHair', tip: null, touch: 0.3},
-    {id: 'ears', cfg: 'followEars', tip: 'earTipLag', touch: 0.45},
-    {id: 'tail', cfg: 'followTail', tip: 'tailTipLag', touch: 0.55},
-    {id: 'ahoge', cfg: 'followAhoge', tip: 'ahogeTipLag', touch: 0.8},
-  ];
-
-  for (const f of followers) {
+  for (const f of FOLLOWERS) {
     const part = byId.get(f.id);
     if (!part) continue;
-    const mesh = new SoftMesh({bounds: part.bounds, cell: (MESH_CELL[f.id] || 32) * quality, pad: 8});
+    const mesh = new SoftMesh({
+      bounds: part.bounds,
+      cell: (MESH_CELL[f.id] || 32) * quality,
+      pad: 8,
+    });
     mesh.touchScale = f.touch ?? 1;
+    mesh.kScale = f.kScale ?? 1;
+    mesh.clampScale = f.clampScale ?? 1;
 
     // 找出「离根部最远」的点：根跟得紧、尖滞后多，甩动就是从这来的
     let maxDist = 1;
@@ -98,19 +126,28 @@ export function buildScene(parts, P, quality = 1) {
     }
     for (const p of mesh.parts) p.rootT = Math.min(1, dist.get(p) / maxDist);
 
+    if (f.pinBottom) {
+      const pb = f.pinBottom;
+      for (const p of mesh.parts) {
+        if (p.y > part.bounds.y + part.bounds.h * 0.75) p.pinWeight = Math.max(p.pinWeight, pb);
+      }
+    }
+
     itemById.set(f.id, {
       id: f.id,
       part,
       mesh,
       dynamic: true,
       follow: 'body',
-      followCfg: f.cfg,
-      tipCfg: f.tip,
+      followCfg: f.followCfg ?? null,
+      followWeight: f.followWeight ?? null,
+      tipCfg: f.tipCfg ?? null,
+      visible: true,
     });
   }
 
   // ---------- 按 z 序组装 ----------
-  const items = parts.map((p) => itemById.get(p.id) || {id: p.id, part: p, mesh: null, dynamic: false});
+  const items = parts.map((p) => itemById.get(p.id) || {id: p.id, part: p, mesh: null, dynamic: false, visible: true});
 
   return {items, body: bodyItem};
 }
@@ -135,6 +172,6 @@ function rootDistance(id, x, y, bodyBounds) {
       return Math.max(0, 262 - y);
     }
     default:
-      return Math.hypot(x - bodyBounds.x, y - bodyBounds.y);
+      return 0;
   }
 }

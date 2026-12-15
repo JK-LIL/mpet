@@ -23,6 +23,9 @@ const DEBUG = {
   only: QS.get('only'),       // 只画某个部件（定位串图层用）
   probe: QS.get('probe'),     // press / drag / release：脚本化摸头，出确定性截图
   steps: parseInt(QS.get('steps') || '90', 10),
+  hide: QS.get('hide'),       // ?hide=chest-ruff,face —— 验证图层拆分
+  px: QS.has('px') ? parseFloat(QS.get('px')) : null,
+  py: QS.has('py') ? parseFloat(QS.get('py')) : null,
 };
 
 const state = {
@@ -107,6 +110,92 @@ let allParts = null;
 let quality = 1; // 网格密度倍率：越小越精细也越慢
 const reactions = new Reactions();
 
+/**
+ * 头部姿态：头是一个"弹簧驱动的整体"，不是被手指直接拖走的。
+ * 在头上摸的时候它会朝手的方向靠一点、歪一点、沉一点；
+ * 松手后带一点过冲地弹回去 —— 身体不会跟着倒。
+ */
+const headPose = {
+  x: 0, y: 0, rot: 0,
+  vx: 0, vy: 0, vrot: 0,
+  tx: 0, ty: 0, trot: 0,
+  active: 0,
+};
+
+function resetHeadPose() {
+  headPose.x = headPose.y = headPose.rot = 0;
+  headPose.vx = headPose.vy = headPose.vrot = 0;
+  headPose.tx = headPose.ty = headPose.trot = 0;
+  headPose.active = 0;
+}
+
+/** 每帧一次：根据手的位置算头想去的姿态，再用阻尼弹簧追过去 */
+function updateHeadPose(dt) {
+  if (!scene) return;
+  const b = scene.body.part.bounds;
+  const cx = b.x + b.w * 0.5;
+  const headLine = b.y + b.h * 0.60; // 这条线以上算"头"
+
+  const onHead = pointer.active && pointer.y < headLine && pointer.press > 0.02;
+  let tx = 0;
+  let ty = 0;
+  let trot = 0;
+  if (onHead) {
+    const nx = clamp((pointer.x - cx) / (b.w * 0.5), -1, 1);
+    tx = nx * 13 * pointer.press;
+    ty = 7 * pointer.press;
+    trot = nx * 0.055 * pointer.press;
+  }
+  headPose.tx = tx;
+  headPose.ty = ty;
+  headPose.trot = trot;
+
+  const k = 150;
+  const c = 14;
+  headPose.vx += (tx - headPose.x) * k * dt - headPose.vx * c * dt;
+  headPose.vy += (ty - headPose.y) * k * dt - headPose.vy * c * dt;
+  headPose.vrot += (trot - headPose.rot) * k * dt - headPose.vrot * c * dt;
+  headPose.x += headPose.vx * dt;
+  headPose.y += headPose.vy * dt;
+  headPose.rot += headPose.vrot * dt;
+}
+
+function smooth(t) {
+  t = clamp(t, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** 身体网格的目标位姿：头部区域整体随 headPose 走，下方不动 */
+const BODY_PIVOT_Y = 620;
+const HEAD_ZONE_TOP = 600;
+const HEAD_ZONE_BOTTOM = 720;
+
+function driveBody(item) {
+  const mesh = item.mesh;
+  const b = item.part.bounds;
+  const px = b.x + b.w * 0.5;
+  const py = BODY_PIVOT_Y;
+  const {x: hx, y: hy, rot} = headPose;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+
+  for (const p of mesh.parts) {
+    // 头顶 w=1，脖子以下 0；胸毛领刚好盖住这段过渡
+    const w = 1 - smooth((p.oy - HEAD_ZONE_TOP) / (HEAD_ZONE_BOTTOM - HEAD_ZONE_TOP));
+    if (w > 0.001) {
+      const dx = p.ox - px;
+      const dy = p.oy - py;
+      p.tx = px + dx * cos - dy * sin + hx * w;
+      p.ty = py + dx * sin + dy * cos + hy * w;
+      p.tWeight = 0.34 * w;
+    } else {
+      p.tx = p.ox;
+      p.ty = p.oy;
+      p.tWeight = 0;
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* 目标位置驱动：呼吸 + 部件跟随                                        */
 /* ------------------------------------------------------------------ */
@@ -128,7 +217,7 @@ function breathPivot() {
 
 function driveFollowers(item, bodyItem) {
   const mesh = item.mesh;
-  const followBase = P[item.followCfg] ?? 0.5;
+  const followBase = item.followWeight ?? P[item.followCfg] ?? 0.5;
   const lag = item.tipCfg ? P[item.tipCfg] ?? 0 : 0;
 
   for (const p of mesh.parts) {
@@ -205,6 +294,7 @@ function frame(now) {
 
   state.t += dt;
   updateBreath();
+  if (state.autoPet) driveAutoPet();
   simulate(dt);
   render();
 
@@ -246,14 +336,19 @@ function simulate(dt) {
 
   if (!scene) return;
 
+  updateHeadPose(dt);
+
   const vx = (pointer.x - pointer.px) / sub;
   const vy = (pointer.y - pointer.py) / sub;
+
+  let lastPointer = null;
 
   for (let s = 0; s < sub; s++) {
     pointer.vx = vx;
     pointer.vy = vy;
 
     const bodyItem = scene.body;
+    driveBody(bodyItem);
     for (const it of scene.items) {
       if (it.dynamic && it.follow) driveFollowers(it, bodyItem);
     }
@@ -274,8 +369,11 @@ function simulate(dt) {
       it.mesh.step(h, P, livePointer);
     }
 
-    reactions.update({items: scene.items, pointer: livePointer, dt: h});
+    lastPointer = livePointer;
   }
+
+  // 性格反应一帧一次（以前写在子步里，相当于用力翻倍）
+  if (lastPointer) reactions.update({items: scene.items, pointer: lastPointer, dt});
 
   pointer.px = pointer.x;
   pointer.py = pointer.y;
@@ -298,16 +396,8 @@ function render() {
 
   ctx.setTransform(cam.s, 0, 0, cam.s, cam.tx, cam.ty);
 
-  // 被摸的时候整只往手的方向轻轻靠过去（最多几像素，但很勾人）
-  const b = scene.body.part.bounds;
-  const cxw = b.x + b.w * 0.5;
-  const lean = clamp(((pointer.x - cxw) / b.w) * 9, -6, 6) * pointer.press;
-  const sag = pointer.press * 2.2;
-
-  ctx.save();
-  ctx.translate(lean, sag);
-
   for (const it of scene.items) {
+    if (it.visible === false) continue;
     if (DEBUG.only && it.id !== DEBUG.only) continue;
     if (!it.dynamic) {
       drawStatic(ctx, it.part.canvas, it.part.offset, it.part.pr || 1);
@@ -328,8 +418,6 @@ function render() {
   }
 
   if (state.showMesh) drawMeshOverlay();
-
-  ctx.restore();
 
   if (pointer.active || pointer.press > 0.02) drawPointer();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -444,6 +532,64 @@ function buildPanel() {
   }
 }
 
+const LAYER_COLORS = {
+  shadow: '#c9b8dd',
+  tail: '#f0b3c8',
+  haunches: '#d9c4ef',
+  ears: '#f6b7a8',
+  body: '#e9dff7',
+  'chest-ruff': '#cbb7ea',
+  limbs: '#f7c6d4',
+  face: '#ffd3c2',
+  hair: '#b9a4dd',
+  ahoge: '#9b86bc',
+};
+
+function applyDebugVisibility() {
+  const hide = (DEBUG.hide || '').split(',').filter(Boolean);
+  for (const it of scene.items) {
+    it.visible = parseHide(hide, it.id);
+  }
+}
+
+function parseHide(hide, id) {
+  return !hide.includes(id);
+}
+
+function buildLayerPanel() {
+  const old = document.getElementById('layerGroup');
+  if (old) old.remove();
+  if (!scene) return;
+
+  const box = document.createElement('section');
+  box.className = 'group';
+  box.id = 'layerGroup';
+  const h = document.createElement('h3');
+  h.textContent = '图层（可单独关掉）';
+  box.appendChild(h);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'layers';
+  for (const it of scene.items) {
+    const lab = document.createElement('label');
+    lab.className = 'layer';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = it.visible !== false;
+    cb.addEventListener('change', () => {
+      it.visible = cb.checked;
+    });
+    const dot = document.createElement('i');
+    dot.style.background = LAYER_COLORS[it.id] || '#ccc';
+    const name = document.createElement('span');
+    name.textContent = it.id;
+    lab.append(cb, dot, name);
+    wrap.appendChild(lab);
+  }
+  box.appendChild(wrap);
+  panel.appendChild(box);
+}
+
 function fmt(v) {
   return Math.abs(v) >= 10 ? String(Math.round(v)) : String(Math.round(v * 1000) / 1000);
 }
@@ -467,11 +613,9 @@ function wireButtons() {
   autoBtn.addEventListener('click', () => {
     state.autoPet = !state.autoPet;
     toggleState.btnAuto = state.autoPet;
-    if (state.autoPet) {
-      pointer.active = true;
-      pointer.targetPress = 0.85;
-    } else {
+    if (!state.autoPet) {
       pointer.active = false;
+      pointer.dragging = false;
       pointer.targetPress = 0;
     }
     syncToggles();
@@ -480,6 +624,7 @@ function wireButtons() {
   document.getElementById('btnReset').addEventListener('click', () => {
     for (const it of scene.items) if (it.dynamic) it.mesh.reset();
     reactions.reset();
+    resetHeadPose();
   });
 
   window.addEventListener('resize', () => {
@@ -491,8 +636,11 @@ function wireButtons() {
     q.addEventListener('change', () => {
       quality = parseFloat(q.value);
       scene = buildScene(allParts, P, quality);
+      applyDebugVisibility();
       fitCamera();
+      buildLayerPanel();
       reactions.reset();
+      resetHeadPose();
       toast(`网格精度：${q.selectedOptions[0].textContent}`);
     });
   }
@@ -532,17 +680,14 @@ function toast(msg) {
 /* 自动摸头（演示/自检用）                                              */
 /* ------------------------------------------------------------------ */
 
-function autoPet(now) {
-  if (!state.autoPet) return;
-  const t = now / 1000;
-  const cx = 380;
-  const cy = 300;
-  pointer.px = pointer.x;
-  pointer.py = pointer.y;
-  pointer.x = cx + Math.sin(t * 1.1) * 120;
-  pointer.y = cy + Math.sin(t * 1.7 + 1.1) * 42;
+/** 自动摸头：在头顶上来回轻抚（由主循环调用，避免与物理帧抢指针位置） */
+function driveAutoPet() {
+  const t = state.t;
+  pointer.x = 380 + Math.sin(t * 0.9) * 120;
+  pointer.y = 282 + Math.cos(t * 1.3) * 22;
   pointer.active = true;
   pointer.dragging = true;
+  pointer.targetPress = 0.55;
 }
 
 /* ------------------------------------------------------------------ */
@@ -565,9 +710,11 @@ async function boot() {
   const parts = await loadParts('assets/parts');
   allParts = parts;
   scene = buildScene(parts, P, quality);
+  applyDebugVisibility();
   fitCamera();
 
   buildPanel();
+  buildLayerPanel();
   wireButtons();
 
   if (DEBUG.mesh) {
@@ -578,15 +725,7 @@ async function boot() {
   if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
   updateHud();
 
-  // 自动摸头单独挂一个轻量循环，保证帧同步
-  const origFrame = frame;
-  window.requestAnimationFrame(origFrame);
-
-  const autoTick = (t) => {
-    autoPet(t);
-    requestAnimationFrame(autoTick);
-  };
-  requestAnimationFrame(autoTick);
+  requestAnimationFrame(frame);
 
   const loading = document.getElementById('loading');
   loading.classList.add('hide');
@@ -596,16 +735,31 @@ async function boot() {
 /** 脚本化摸头：不靠人手，用固定步数推进物理，出可复现的截图 */
 function runProbe(mode, steps) {
   const dt = 1 / 60;
-  const cx = 380;
-  const cy = 300;
-  const wantsPointer = mode === 'press' || mode === 'drag' || mode === 'release' || mode === 'verify';
+  const cx = DEBUG.px ?? 380;
+  const cy = DEBUG.py ?? 300;
+  const wantsPointer =
+    mode === 'press' || mode === 'drag' || mode === 'release' || mode === 'verify' || mode === 'dragdown' || mode === 'tilt';
   pointer.active = wantsPointer;
   pointer.dragging = wantsPointer;
   pointer.x = pointer.px = cx;
   pointer.y = pointer.py = cy;
   pointer.targetPress = wantsPointer ? 1 : 0;
 
-  if (mode === 'press') {
+  if (mode === 'tilt') {
+    // 按住头顶左侧，看头是不是单独歪过去、身体不动
+    pointer.x = pointer.px = 285;
+    pointer.y = pointer.py = 315;
+    for (let i = 0; i < steps; i++) simulate(dt);
+  } else if (mode === 'auto') {
+    // 走一遍自动摸头
+    state.autoPet = true;
+    for (let i = 0; i < steps; i++) {
+      state.t += dt;
+      updateBreath();
+      driveAutoPet();
+      simulate(dt);
+    }
+  } else if (mode === 'press') {
     for (let i = 0; i < steps; i++) simulate(dt);
   } else if (mode === 'drag') {
     for (let i = 0; i < steps; i++) {
@@ -614,6 +768,16 @@ function runProbe(mode, steps) {
       pointer.py = pointer.y;
       pointer.x = cx - 130 + t * 300;
       pointer.y = cy + Math.sin(t * Math.PI) * 26;
+      simulate(dt);
+    }
+  } else if (mode === 'dragdown') {
+    // 用户反馈的动作：按住头顶一路往下拖
+    for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      pointer.px = pointer.x;
+      pointer.py = pointer.y;
+      pointer.x = cx;
+      pointer.y = cy + t * 300;
       simulate(dt);
     }
   } else if (mode === 'release') {
