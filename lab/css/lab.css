@@ -398,6 +398,20 @@ html.embed-avatar .wrap {
   cursor: default;
   pointer-events: none;
 }
+/* 宿主在 onPageFinished 就会显示 WebView；完整首帧前不露出舞台。 */
+html.embed-avatar:not(.is-ready) #stage,
+html.embed-avatar:not(.is-ready) #gpuStage {
+  visibility: hidden;
+}
+/* 小尺寸头像不拆成大量 SVG 合成层，避免部分层在切换页面时丢失。 */
+html.embed-avatar #stage,
+html.embed-avatar #gpuStage {
+  will-change: auto;
+}
+html.embed-avatar #stage [data-mera-breath] > [data-part],
+html.embed-avatar #stage [data-mera-breath] > [data-expr-runtime="mouth"] {
+  will-change: auto;
+}
 html.embed-avatar #assetLoading {
   background: transparent;
   padding: 0;

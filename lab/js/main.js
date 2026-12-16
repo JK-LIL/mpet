@@ -22,7 +22,10 @@ const P = {...DEFAULTS};
 
 const QS = new URLSearchParams(location.search);
 const EMBED_AVATAR = QS.get('embed') === 'avatar';
-if (EMBED_AVATAR) document.documentElement.classList.add('embed-avatar');
+if (EMBED_AVATAR) {
+  document.documentElement.classList.add('embed-avatar');
+  document.documentElement.dataset.meraReady = 'false';
+}
 const DEBUG = {
   static: QS.has('static'),   // 强制静态绘制（验证部件拼装是否像素级正确）
   freeze: QS.has('freeze'),   // 冻结物理（只看初始姿态）
@@ -146,12 +149,17 @@ function fitCamera() {
     : 0;
 
   const availW = cam.availW = cam.cw - panelW;
-  const s = Math.min(availW / bw, cam.ch / bh) * 0.94;
+  // 头像嵌入由宿主裁成圆形：按外接圆而非正方形取景，避免尾巴和耳尖被圆角裁掉。
+  const fitW = EMBED_AVATAR ? cam.cw : availW;
+  const s = EMBED_AVATAR
+    ? Math.min(cam.cw, cam.ch) * 0.5 / Math.hypot(bw * 0.5, bh * 0.5) * 0.96
+    : Math.min(availW / bw, cam.ch / bh) * 0.94;
   cam.s = s;
-  cam.tx = (availW - bw * s) / 2 - x0 * s;
+  cam.tx = (fitW - bw * s) / 2 - x0 * s;
   cam.ty = (cam.ch - bh * s) / 2 - y0 * s;
 
-  const zoom = P.viewZoom;
+  // 嵌入头像没有调参面板，固定按圆形安全取景，忽略本地保存的查看缩放。
+  const zoom = EMBED_AVATAR ? 1 : P.viewZoom;
   if (zoom !== 1) {
     const face = scene.items.find((it) => it.id === 'face')?.part.bounds;
     const eyes = scene.items.find((it) => it.id === 'eyes-open')?.part.bounds;
@@ -1409,6 +1417,17 @@ function hideAssetLoading() {
   fpsN = 0;
 }
 
+// 嵌入头像先把舞台隐藏，等完整首帧提交后再一次性显示，避免 WebView 露出加载中的半成品。
+function markEmbedReady() {
+  if (!EMBED_AVATAR) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!scene) return;
+    document.documentElement.classList.add('is-ready');
+    document.documentElement.dataset.meraReady = 'true';
+    window.dispatchEvent(new Event('mera-ready'));
+  }));
+}
+
 // 让用户先看到阶段变化，再开始下一项耗时工作。
 const assetLoadingPaint = () => new Promise(resolve => {
   if (document.hidden) return resolve();
@@ -1565,7 +1584,11 @@ function render(now = performance.now()) {
     if (gpuFailure) syncRendererUi();
   }
   setActiveRenderer(drawnByGPU ? 'gpu' : 'svg');
-  if (!drawnByGPU) svgRenderer.render(args);
+  if (!drawnByGPU) {
+    svgRenderer.render(args);
+    // 头像 WebView 只有几十像素：不强制整舞台进入单独合成层，减少小尺寸下的分层丢失。
+    if (EMBED_AVATAR) stage.style.transform = stage.style.transform.replace(/ translateZ\(0(?:px)?\)$/, '');
+  }
   rememberPawDraw(performance.now(), pv);
   updateOverlay(pv);
   updateMs = performance.now() - t0;
@@ -1940,6 +1963,8 @@ function wireButtons() {
 
   window.addEventListener('resize', () => {
     fitCamera();
+    // 嵌入头像被宿主按当前方框直接裁切：尺寸变化后立即用新 viewBox 重画，不留下旧构图的一帧。
+    if (EMBED_AVATAR) render();
   });
 
   const q = document.getElementById('quality');
@@ -2102,6 +2127,7 @@ async function boot() {
   if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
   state.frozen = !!DEBUG.probe || DEBUG.freeze;
   render();
+  markEmbedReady();
   syncRendererUi();
   requestAnimationFrame(frame);
 }
