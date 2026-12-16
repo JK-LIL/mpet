@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** 把 Lab 的样式、SVG 母版、GPU 资源和 ES 模块嵌入离线文件。 */
-import {readFileSync, writeFileSync, mkdirSync, existsSync} from 'node:fs';
+import {readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join, posix} from 'node:path';
 
@@ -53,6 +53,12 @@ function main() {
   for (const relative of ['assets/gpu/manifest.json', 'assets/expression/atlas.json']) {
     if (existsSync(join(LAB, relative))) assets[relative] = read(relative);
   }
+  // 头像工作形态的 SVG 与单文件包放在同一份资源表里，离线 WebView 不需要网络。
+  const avatarDir = 'assets/avatar';
+  const avatarFiles = existsSync(join(LAB, avatarDir))
+    ? readdirSync(join(LAB, avatarDir)).filter(file => file.endsWith('.svg')).sort()
+    : [];
+  for (const file of avatarFiles) assets[`${avatarDir}/${file}`] = read(`${avatarDir}/${file}`);
   const imports = inlineModules(ENTRY);
 
   const html = read('index.html');
@@ -67,7 +73,7 @@ function main() {
 
   mkdirSync(OUT, {recursive: true});
   writeFileSync(join(OUT, 'mera-lab.html'), out);
-  console.log(`  内联 ${parts.length} 个 SVG 部件、GPU 图集布局（不含 PNG）、命中数据和 ${Object.keys(imports).length} 个 ES 模块`);
+  console.log(`  内联 ${parts.length} 个 SVG 部件、${avatarFiles.length} 个头像工作素材、GPU 图集布局（不含 PNG）、命中数据和 ${Object.keys(imports).length} 个 ES 模块`);
   console.log(`  输出 ${(Buffer.byteLength(out) / 1024 / 1024).toFixed(2)} MB → dist/mera-lab.html`);
 }
 

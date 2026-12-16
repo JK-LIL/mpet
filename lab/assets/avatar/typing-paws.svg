@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <radialGradient id="work-paws-pearl" cx=".36" cy=".22" r=".8">
+      <stop stop-color="#fffdf8"/>
+      <stop offset=".52" stop-color="#f6edf7"/>
+      <stop offset=".82" stop-color="#ddd0ec"/>
+      <stop offset="1" stop-color="#aa98c8"/>
+    </radialGradient>
+    <linearGradient id="work-paws-root" x2=".22" y2="1">
+      <stop stop-color="#fffaf7" stop-opacity="0"/>
+      <stop offset=".38" stop-color="#fff9f8" stop-opacity=".86"/>
+      <stop offset=".73" stop-color="#f1e7f7"/>
+      <stop offset="1" stop-color="#c7b6dd"/>
+    </linearGradient>
+    <radialGradient id="work-paws-pad" cx=".4" cy=".32" r=".68">
+      <stop stop-color="#ffe2ce"/>
+      <stop offset=".58" stop-color="#ffb7b1"/>
+      <stop offset="1" stop-color="#df8b9e" stop-opacity=".55"/>
+    </radialGradient>
+    <radialGradient id="work-paws-contact">
+      <stop stop-color="#352947" stop-opacity=".54"/>
+      <stop offset="1" stop-color="#3d2f52" stop-opacity="0"/>
+    </radialGradient>
+    <g id="work-paws-toes">
+      <path d="M-28 11C-20 5-13 6-8 10Q0 3 10 10C21 5 32 14 33 24C34 34 23 39 14 36Q2 44-10 36C-22 42-32 35-34 25Q-36 17-28 11Z" fill="url(#work-paws-pearl)" stroke="#a894bc" stroke-width="1.2"/>
+      <path d="M-12 21q-3 8 2 15m23-15q4 8 1 15" fill="none" stroke="#a48db8" stroke-width="1.45" opacity=".8"/>
+      <path d="M-27 17q4-4 9-3m13 2q5-3 10-2m13 0q4-1 8 3" fill="none" stroke="#fffdfb" stroke-width="2.4" opacity=".88"/>
+      <ellipse cx="-21" cy="31" rx="4.8" ry="2.5" fill="url(#work-paws-pad)" opacity=".85"/>
+      <ellipse cx="1" cy="34.5" rx="5.3" ry="2.8" fill="url(#work-paws-pad)" opacity=".89"/>
+      <ellipse cx="22" cy="31" rx="4.5" ry="2.4" fill="url(#work-paws-pad)" opacity=".79"/>
+    </g>
+  </defs>
+  <g id="typing-paws">
+    <g id="typing-left" data-pivot="285 695" data-contact="329 752" data-wrist-order="left">
+      <ellipse cx="329" cy="753" rx="42" ry="9" fill="url(#work-paws-contact)"/>
+      <path d="M258 686Q281 676 302 692C318 703 326 709 347 717Q360 727 347 739Q331 753 303 734Q274 723 258 686Z" fill="url(#work-paws-root)"/>
+      <use href="#work-paws-toes" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#work-paws-toes" transform="translate(326 721) rotate(11)"/>
+      <path d="M260 687Q281 677 300 691C311 703 333 699 351 719Q341 719 345 726Q330 723 333 733Q321 730 318 721Q314 731 307 728Q300 722 296 713Q291 716 285 710L271 699Z" fill="url(#work-paws-root)"/>
+      <path d="M276 692q15 7 21 18m-5-17q12 7 18 20m-7-14q16 10 20 18m-5-13q14 3 24 15" fill="none" stroke="#a68cbb" stroke-width="1.4" opacity=".57"/>
+      <path d="M281 689q21 10 29 22m4-8q19 3 27 12m-39-14q11 10 15 20" fill="none" stroke="#fffdfb" stroke-width="2" opacity=".8"/>
+    </g>
+    <g id="typing-right" data-pivot="448 694" data-contact="429 761" data-wrist-order="right">
+      <ellipse cx="429" cy="762" rx="41" ry="9" fill="url(#work-paws-contact)"/>
+      <path d="M419 690Q439 675 465 689Q472 709 458 727Q445 750 420 748Q398 745 399 732Q406 716 419 690Z" fill="url(#work-paws-root)"/>
+      <use href="#work-paws-toes" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#work-paws-toes" transform="translate(428 726) rotate(-5)"/>
+      <path d="M423 690Q445 678 467 691Q466 705 459 713Q460 724 451 731Q447 733 443 722Q439 735 430 737Q427 733 428 728Q422 734 414 735Q414 730 416 722Q409 730 401 729Q404 715 423 690Z" fill="url(#work-paws-root)"/>
+      <path d="M431 700q-12 10-14 22m23-25q-10 10-12 22m22-17q-8 8-10 19m17-21q-4 12-7 17" fill="none" stroke="#a68cbb" stroke-width="1.4" opacity=".57"/>
+      <path d="M435 696q-13 14-16 23m26-17q-3 10-8 17m19-23q-1 10-6 20" fill="none" stroke="#fffdfb" stroke-width="2" opacity=".8"/>
+    </g>
+  </g>
+</svg>

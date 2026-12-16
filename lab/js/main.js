@@ -16,6 +16,7 @@ import {resolvePawExpression} from './paw-expression.js';
 
 const W = 1280;
 const H = 900;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const PARAMS_KEY = 'mera-lab-params';
 const P = {...DEFAULTS};
@@ -25,7 +26,28 @@ const EMBED_AVATAR = QS.get('embed') === 'avatar';
 if (EMBED_AVATAR) {
   document.documentElement.classList.add('embed-avatar');
   document.documentElement.dataset.meraReady = 'false';
+  document.documentElement.dataset.meraAvatarReady = 'false';
 }
+const AVATAR_STATES = new Set(['idle', 'working', 'happy', 'shy']);
+const WORK_FACES = ['effort', 'happy', 'angry', 'serious', 'expect'];
+const AVATAR_FACE_ASSETS = ['serious', 'effort', 'expect'];
+const avatarState = {
+  requested: AVATAR_STATES.has(QS.get('avatarState')) ? QS.get('avatarState') : 'idle',
+  active: 'idle',
+  expression: null,
+  nextExpressionAt: 0,
+  faceAsset: null,
+  assets: null,
+  groups: null,
+  items: null,
+  typing: null,
+};
+window.meraAvatarSetState = state => {
+  if (!EMBED_AVATAR || !AVATAR_STATES.has(state)) return false;
+  avatarState.requested = state;
+  if (scene) activateAvatarState(performance.now());
+  return true;
+};
 const DEBUG = {
   static: QS.has('static'),   // 强制静态绘制（验证部件拼装是否像素级正确）
   freeze: QS.has('freeze'),   // 冻结物理（只看初始姿态）
@@ -133,6 +155,8 @@ function fitCamera() {
   let x1 = -1e9;
   let y1 = -1e9;
   for (const it of scene.items) {
+    // 工作道具只覆盖在角色上方，不参与头像构图包围盒。
+    if (it.part.avatarProp) continue;
     const b = it.part.bounds;
     x0 = Math.min(x0, b.x);
     y0 = Math.min(y0, b.y);
@@ -1278,7 +1302,8 @@ let updateMs = 0;
 let probeResult = '';
 
 function renderMood() {
-  return resolvePawExpression(mood, pawReaction, {headContact: pointer.active && HEAD_ZONES.has(pointer.zone)});
+  const base = resolvePawExpression(mood, pawReaction, {headContact: pointer.active && HEAD_ZONES.has(pointer.zone)});
+  return applyAvatarMood(base);
 }
 
 /** 同一组闭眼线稿接管眨眼和享受闭眼，两个睁眼图层只会显示一个。 */
@@ -1424,8 +1449,259 @@ function markEmbedReady() {
     if (!scene) return;
     document.documentElement.classList.add('is-ready');
     document.documentElement.dataset.meraReady = 'true';
+    document.documentElement.dataset.meraAvatarReady = 'true';
     window.dispatchEvent(new Event('mera-ready'));
   }));
+}
+
+function avatarSvg(name) {
+  return document.createElementNS(SVG_NS, name);
+}
+
+async function readAvatarText(name) {
+  const path = `assets/avatar/${name}.svg`;
+  const embedded = document.getElementById('mera-assets');
+  if (embedded) {
+    embedded.assetMap ??= JSON.parse(embedded.textContent);
+    const value = embedded.assetMap[path];
+    return typeof value === 'string' && value ? value : null;
+  }
+  try {
+    const response = await fetch(path);
+    return response.ok ? await response.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadAvatarAssets() {
+  if (!EMBED_AVATAR) return null;
+  const names = ['laptop', 'typing-paws', 'face-serious', 'face-effort', 'face-expect'];
+  const assets = {};
+  try {
+    await Promise.all(names.map(async name => {
+      const text = await readAvatarText(name);
+      if (!text) return;
+      const root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+      if (root.localName === 'svg') assets[name] = root;
+    }));
+  } catch {
+    // 单件素材缺失或损坏时保留占位形态，不让整个头像启动失败。
+  }
+  avatarState.assets = assets;
+  return assets;
+}
+
+function appendAvatarAsset(target, root) {
+  for (const child of Array.from(root.children)) target.append(document.importNode(child, true));
+}
+
+function placeholderLaptop() {
+  const group = avatarSvg('g');
+  group.setAttribute('data-avatar-placeholder', 'laptop');
+  group.innerHTML = `
+    <g transform="translate(345 610)">
+      <path d="M0 96 L160 96 L188 128 L-28 128Z" fill="#3b304d" stroke="#8a75aa" stroke-width="2"/>
+      <path d="M-10 104 L164 104 L180 120 L-20 120Z" fill="#6d5b88" opacity=".8"/>
+      <rect x="24" y="16" width="112" height="80" rx="8" fill="#231b35" stroke="#b8a7db" stroke-width="3"/>
+      <rect x="32" y="24" width="96" height="64" rx="4" fill="#8a5cd0" opacity=".35"/>
+      <path d="M36 80 L124 80" stroke="#f3eaff" stroke-width="2" opacity=".7"/>
+    </g>`;
+  return group;
+}
+
+function placeholderTypingPaws() {
+  const group = avatarSvg('g');
+  group.setAttribute('data-avatar-placeholder', 'typing-paws');
+  for (const [side, x, y] of [['left', 329, 752], ['right', 429, 761]]) {
+    const wrap = avatarSvg('g');
+    wrap.setAttribute('data-typing-paw', side);
+    wrap.setAttribute('data-pivot', side === 'left' ? '285 695' : '448 694');
+    const paw = avatarSvg('g');
+    paw.innerHTML = `<ellipse cx="${x}" cy="${y}" rx="31" ry="22" fill="#fffaf5" stroke="#b9a5d7" stroke-width="2"/>
+      <ellipse cx="${x}" cy="${y + 5}" rx="15" ry="11" fill="#f4a6b8" opacity=".9"/>`;
+    wrap.append(paw);
+    group.append(wrap);
+  }
+  return group;
+}
+
+function installAvatarArt() {
+  if (!EMBED_AVATAR || !scene || avatarState.groups) return;
+  const breath = stage.querySelector(':scope > [data-mera-camera] > [data-mera-breath]');
+  const eyes = scene.items.find(it => it.id === 'eyes-open')?.part.group;
+  if (!breath) return;
+  const assets = avatarState.assets ?? {};
+  const faceGroup = avatarSvg('g');
+  faceGroup.setAttribute('data-avatar-overlay', 'face');
+  const faceWrappers = {};
+  for (const state of AVATAR_FACE_ASSETS) {
+    const wrapper = avatarSvg('g');
+    wrapper.setAttribute('data-avatar-face', state);
+    wrapper.style.display = 'none';
+    if (assets[`face-${state}`]) appendAvatarAsset(wrapper, assets[`face-${state}`]);
+    faceWrappers[state] = wrapper;
+    faceGroup.append(wrapper);
+  }
+  if (eyes) breath.insertBefore(faceGroup, eyes);
+  else breath.append(faceGroup);
+
+  const laptopGroup = avatarSvg('g');
+  laptopGroup.setAttribute('data-avatar-prop', 'laptop');
+  if (assets.laptop) appendAvatarAsset(laptopGroup, assets.laptop);
+  else laptopGroup.append(placeholderLaptop());
+
+  const pawsGroup = avatarSvg('g');
+  pawsGroup.setAttribute('data-avatar-prop', 'typing-paws');
+  const typing = {};
+  if (assets['typing-paws']) {
+    appendAvatarAsset(pawsGroup, assets['typing-paws']);
+    for (const side of ['left', 'right']) {
+      const original = pawsGroup.querySelector(`#typing-${side}`);
+      if (!original) continue;
+      const wrap = avatarSvg('g');
+      wrap.setAttribute('data-typing-paw', side);
+      const pivot = (original.getAttribute('data-pivot') ?? '').trim().split(/\s+/).map(Number);
+      wrap.setAttribute('data-pivot', pivot.length === 2 && pivot.every(Number.isFinite) ? pivot.join(' ') : '');
+      original.replaceWith(wrap);
+      wrap.append(original);
+      typing[side] = wrap;
+    }
+  } else {
+    const placeholder = placeholderTypingPaws();
+    for (const wrap of Array.from(placeholder.children)) {
+      pawsGroup.append(wrap);
+      typing[wrap.getAttribute('data-typing-paw')] = wrap;
+    }
+  }
+  breath.append(laptopGroup, pawsGroup);
+
+  const makeItem = (id, group) => ({
+    id,
+    part: {id, group, defs: null, bounds: {x: 0, y: 0, w: 1, h: 1}, avatarProp: true},
+    mesh: null,
+    dynamic: false,
+    visible: false,
+  });
+  const faceItem = makeItem('avatar-face', faceGroup);
+  const laptopItem = makeItem('avatar-laptop', laptopGroup);
+  const pawsItem = makeItem('avatar-typing-paws', pawsGroup);
+  const eyeIndex = scene.items.findIndex(it => it.id === 'eyes-open');
+  scene.items.splice(eyeIndex < 0 ? scene.items.length : eyeIndex, 0, faceItem);
+  scene.items.push(laptopItem, pawsItem);
+
+  avatarState.groups = {faceGroup, faceWrappers, laptopGroup, pawsGroup};
+  avatarState.eyeGroups = ['eyes-open', 'eyes-pout', 'eyes-closed']
+    .map(id => scene.items.find(it => it.id === id)?.part.group)
+    .filter(Boolean);
+  avatarState.items = {face: faceItem, laptop: laptopItem, paws: pawsItem};
+  avatarState.typing = typing;
+  avatarState.screen = laptopGroup.querySelector('#screen');
+  avatarState.keyboard = laptopGroup.querySelector('#keyboard');
+}
+
+function chooseWorkExpression(now) {
+  let next;
+  do next = WORK_FACES[Math.floor(Math.random() * WORK_FACES.length)];
+  while (next === avatarState.expression && WORK_FACES.length > 1);
+  avatarState.expression = next;
+  avatarState.nextExpressionAt = now + 1200 + Math.random() * 1600;
+  avatarState.faceAsset = AVATAR_FACE_ASSETS.includes(next) && avatarState.assets?.[`face-${next}`] ? next : null;
+}
+
+function activateAvatarState(now) {
+  if (!EMBED_AVATAR) return;
+  avatarState.active = avatarState.requested;
+  avatarState.expression = null;
+  avatarState.faceAsset = null;
+  avatarState.nextExpressionAt = 0;
+  if (avatarState.active === 'working') chooseWorkExpression(now);
+  updateAvatarProps(now);
+}
+
+function updateAvatarState(now) {
+  if (!EMBED_AVATAR) return;
+  if (avatarState.active === 'working' && now >= avatarState.nextExpressionAt) chooseWorkExpression(now);
+}
+
+function avatarFaceAffine() {
+  if (!scene || DEBUG.static) return '';
+  const face = scene.items.find(it => it.id === 'face');
+  if (!face?.mesh) return '';
+  const x = 364, y = 548, span = 22;
+  const pivot = sampleDisp(face.mesh, x, y);
+  const right = sampleDisp(face.mesh, x + span, y);
+  const down = sampleDisp(face.mesh, x, y + span);
+  const a = (right.x - pivot.x) / span;
+  const b = (right.y - pivot.y) / span;
+  const c = (down.x - pivot.x) / span;
+  const d = (down.y - pivot.y) / span;
+  const matrix = [1 + a, b, c, 1 + d, pivot.x - a * x - c * y, pivot.y - b * x - d * y]
+    .map(value => Math.round(value * 1000) / 1000);
+  return matrix.join(' ') === '1 0 0 1 0 0' ? '' : `matrix(${matrix.join(' ')})`;
+}
+
+function avatarFaceAssetActive() {
+  return EMBED_AVATAR && avatarState.active === 'working' && Boolean(avatarState.faceAsset);
+}
+
+function updateAvatarProps(now) {
+  if (!EMBED_AVATAR || !avatarState.groups) return;
+  const working = avatarState.active === 'working';
+  const faceAsset = working ? avatarState.faceAsset : null;
+  avatarState.items.face.visible = Boolean(faceAsset);
+  for (const [state, wrapper] of Object.entries(avatarState.groups.faceWrappers)) {
+    wrapper.style.display = state === faceAsset ? '' : 'none';
+  }
+  for (const group of avatarState.eyeGroups ?? []) group.style.display = faceAsset ? 'none' : '';
+  avatarState.groups.faceGroup.setAttribute('transform', avatarFaceAffine());
+  avatarState.items.laptop.visible = working;
+  avatarState.items.paws.visible = working;
+  if (!working) return;
+
+  // 屏幕淡亮，键盘轻微起伏，爪子绕腕点交替抬起、压键。
+  const glow = 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(now / 170));
+  avatarState.screen?.setAttribute('opacity', glow.toFixed(2));
+  if (avatarState.keyboard) {
+    const press = Math.sin(now / 90) * 0.8;
+    avatarState.keyboard.setAttribute('transform', `translate(0 ${press.toFixed(2)})`);
+  }
+  for (const [side, wrap] of Object.entries(avatarState.typing ?? {})) {
+    const pivot = (wrap.getAttribute('data-pivot') ?? '').trim().split(/\s+/).map(Number);
+    const [px, py] = pivot.length === 2 && pivot.every(Number.isFinite) ? pivot : [0, 0];
+    const phase = now / 155 + (side === 'right' ? Math.PI : 0);
+    const lift = 0.5 + 0.5 * Math.sin(phase);
+    const angle = (side === 'left' ? -1 : 1) * (1.4 + 1.4 * lift);
+    wrap.setAttribute('transform', `translate(0 ${(-6 * lift + 1.5 * (1 - lift)).toFixed(2)}) rotate(${angle.toFixed(2)} ${px} ${py})`);
+  }
+}
+
+function applyAvatarMood(base) {
+  if (!EMBED_AVATAR || avatarState.active === 'idle') return base;
+  if (avatarState.active === 'happy') {
+    return {...base, eyes: 1, poutFace: 0, poutEyes: false, pawBlush: 0, pawShyMarks: 0};
+  }
+  if (avatarState.active === 'shy') {
+    return {...base, eyes: Math.min(base.eyes, 0.15), poutFace: 0, poutEyes: false,
+      pawBlush: Math.max(base.pawBlush ?? 0, 0.92), pawShyMarks: Math.max(base.pawShyMarks ?? 0, 1)};
+  }
+  if (avatarState.active !== 'working') return base;
+  if (avatarState.expression === 'happy') {
+    return {...base, eyes: 1, poutFace: 0, poutEyes: false, pawBlush: 0, pawShyMarks: 0};
+  }
+  if (avatarState.expression === 'angry') {
+    return {...base, eyes: 0, poutFace: 1, poutEyes: true, pawBlush: 0, pawShyMarks: 0};
+  }
+  if (avatarState.faceAsset) {
+    return {...base, eyes: 0, poutFace: 0, poutEyes: false, pawBlush: 0, pawShyMarks: 0};
+  }
+  if (avatarState.expression === 'effort') {
+    return {...base, eyes: 0, poutFace: 0.55, poutEyes: true, pawBlush: 0, pawShyMarks: 0};
+  }
+  if (avatarState.expression === 'serious') {
+    return {...base, eyes: 0.14, poutFace: 0, poutEyes: false, pawBlush: 0, pawShyMarks: 0};
+  }
+  return {...base, eyes: 0, poutFace: 0, poutEyes: false, pawBlush: 0, pawShyMarks: 0};
 }
 
 // 让用户先看到阶段变化，再开始下一项耗时工作。
@@ -1555,8 +1831,15 @@ function render(now = performance.now()) {
   const t0 = performance.now();
   const pv = breathPivot();
   const items = scene.items;
+  updateAvatarState(now);
   const expressionMood = renderMood();
   const eyeFx = eyeRenderState(expressionMood);
+  if (avatarFaceAssetActive()) {
+    eyeFx.alpha['eyes-open'] = 0;
+    eyeFx.alpha['eyes-pout'] = 0;
+    eyeFx.alpha['eyes-closed'] = 0;
+  }
+  updateAvatarProps(now);
   const args = {
     items,
     only: DEBUG.only,
@@ -2081,7 +2364,7 @@ async function boot() {
   }
 
   setViewZoom(P.viewZoom);
-  const parts = await loadParts('assets/parts');
+  const [parts] = await Promise.all([loadParts('assets/parts'), loadAvatarAssets()]);
   allParts = parts;
   // SVG 绑定表情时会移动部分节点；为稍后生成留一份作者态表情源。
   gpuSourceParts = parts.map(part => EXPRESSION_PARTS.has(part.id)
@@ -2089,7 +2372,9 @@ async function boot() {
     : part);
   scene = buildScene(parts, P, quality);
   bindInteractionItems();
+  installAvatarArt();
   applyDebugVisibility();
+  activateAvatarState(performance.now());
 
   buildPanel();
   buildLayerPanel();
@@ -2109,6 +2394,9 @@ async function boot() {
       get gpuRenderer() { return gpuRenderer; },
       get assetLoading() { return !assetLoading.hidden; },
       get assetLoadState() { return Object.freeze({active: !assetLoading.hidden, ...assetLoadStats}); },
+      get avatar() { return Object.freeze({requested: avatarState.requested, active: avatarState.active,
+        expression: avatarState.expression, faceAsset: avatarState.faceAsset,
+        hasArt: Boolean(avatarState.assets?.laptop && avatarState.assets?.['typing-paws'])}); },
       get gpuAtlasSizes() { return gpuExpression?.atlasTextures.map(({image}) => ({width: image.width, height: image.height})) ?? []; },
       get paw() { return pawSnapshot(); },
       simulate, render, updateBreath, fingerRadius, svgRenderer,

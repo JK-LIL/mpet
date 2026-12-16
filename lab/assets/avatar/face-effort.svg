@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="work-effort-effort-dew" x2=".7" y2="1">
+      <stop offset="0" stop-color="#f4fcff" />
+      <stop offset="0.51" stop-color="#dbf0ff" />
+      <stop offset="1" stop-color="#b2afe4" />
+    </linearGradient>
+    <radialGradient id="work-effort-ao" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#493064" stop-opacity=".75" />
+      <stop offset="0.5" stop-color="#69487d" stop-opacity=".44" />
+      <stop offset="1" stop-color="#725486" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="work-effort-lashes" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#482940" stop-opacity="1" />
+      <stop offset="0.5" stop-color="#241535" stop-opacity="1" />
+      <stop offset="1" stop-color="#5a3456" stop-opacity="1" />
+    </linearGradient>
+  </defs>
+  <g id="face-effort">
+    <g id="face-effort-left" data-expr="eye-left" transform="translate(253 459)">
+      <ellipse cx="-1" cy="10" rx="68" ry="43" fill="url(#work-effort-ao)" opacity=".18" />
+      <path d="M-51 3 Q-25 -13 -2 -8 Q22 -4 41 12" fill="none" stroke="#c187a2" stroke-width="15" opacity=".15" />
+      <path d="M-57 7 Q-25 -21 3 -8 Q24 1 46 11" fill="none" stroke="url(#work-effort-lashes)" stroke-width="7.5" data-expr="lid" />
+      <path d="M-25 28 Q2 22 28 34" fill="none" stroke="#ac738e" stroke-width="1.75" opacity=".4" />
+      <path d="M-50 1Q-65 -4 -68 -17Q-61 -11 -46 -8Z M-40 -7Q-51 -17 -51 -29Q-44 -18 -33 -12Z M-25 -13Q-32 -24 -31 -32Q-25 -23 -20 -16Z" fill="url(#work-effort-lashes)" />
+      <path d="M-41 -29 Q-11 -40 23 -18" fill="none" stroke="#bf90a5" stroke-width="2.1" opacity=".64" />
+      <path d="M-49 -62 C-33 -70 -5 -68 17 -57 Q21 -54 17 -52 C-4 -58 -30 -63 -47 -58 Q-50 -58 -49 -62Z" fill="#977194" opacity=".86" data-expr="brow" />
+    </g>
+    <g id="face-effort-right" data-expr="eye-right" transform="translate(475 459) scale(-1 1)">
+      <ellipse cx="-1" cy="10" rx="68" ry="43" fill="url(#work-effort-ao)" opacity=".18" />
+      <path d="M-51 3 Q-25 -13 -2 -8 Q22 -4 41 12" fill="none" stroke="#c187a2" stroke-width="15" opacity=".15" />
+      <path d="M-57 7 Q-25 -21 3 -8 Q24 1 46 11" fill="none" stroke="url(#work-effort-lashes)" stroke-width="7.5" data-expr="lid" />
+      <path d="M-25 28 Q2 22 28 34" fill="none" stroke="#ac738e" stroke-width="1.75" opacity=".4" />
+      <path d="M-50 1Q-65 -4 -68 -17Q-61 -11 -46 -8Z M-40 -7Q-51 -17 -51 -29Q-44 -18 -33 -12Z M-25 -13Q-32 -24 -31 -32Q-25 -23 -20 -16Z" fill="url(#work-effort-lashes)" />
+      <path d="M-41 -29 Q-11 -40 23 -18" fill="none" stroke="#bf90a5" stroke-width="2.1" opacity=".64" />
+      <path d="M-49 -62 C-33 -70 -5 -68 17 -57 Q21 -54 17 -52 C-4 -58 -30 -63 -47 -58 Q-50 -58 -49 -62Z" fill="#977194" opacity=".86" data-expr="brow" />
+    </g>
+    <g id="face-effort-sweat" transform="translate(533 414) rotate(15)">
+      <path d="M1 -14C6 -7 12 -1 11 5C10 13 2 17 -5 13C-12 9 -13 1 -8 -4Q-3 -10 1 -14Z" fill="url(#work-effort-effort-dew)" stroke="#a79bbf" stroke-width="1.35" />
+      <path d="M-5 -4Q-8 0 -7 4" fill="none" stroke="#fff" stroke-width="2.6" opacity=".91" />
+    </g>
+  </g>
+</svg>
