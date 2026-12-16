@@ -21,6 +21,8 @@ const PARAMS_KEY = 'mera-lab-params';
 const P = {...DEFAULTS};
 
 const QS = new URLSearchParams(location.search);
+const EMBED_AVATAR = QS.get('embed') === 'avatar';
+if (EMBED_AVATAR) document.documentElement.classList.add('embed-avatar');
 const DEBUG = {
   static: QS.has('static'),   // 强制静态绘制（验证部件拼装是否像素级正确）
   freeze: QS.has('freeze'),   // 冻结物理（只看初始姿态）
@@ -85,10 +87,11 @@ const skipGPUButton = document.getElementById('btnSkipGPU');
 const loadingControls = [document.getElementById('hud'), document.getElementById('panel')];
 const assetLoadStats = {done: 0, total: null, label: assetLoadingPhase.textContent, error: '', generationCount: 0, durationMs: 0};
 let loadingReturnFocus = null;
+let embedLastFrame = -Infinity;
 let stageRect = null;
 let stageViewBox = '';
 const rendererParam = QS.get('renderer');
-let requestedRenderer = rendererParam === 'gpu' || rendererParam === 'svg' ? rendererParam : 'auto';
+let requestedRenderer = rendererParam === 'gpu' || rendererParam === 'svg' ? rendererParam : (EMBED_AVATAR ? 'svg' : 'auto');
 let activeRenderer = 'svg';
 let gpuRenderer = null;
 let gpuExpression = null;
@@ -1110,6 +1113,12 @@ function collectFrameSample(now, simulateMs, renderMs) {
 }
 
 function frame(now) {
+  // 头像只占屏幕很小一块：30 Hz 足以保留呼吸和表情，减少常驻绘制开销。
+  if (EMBED_AVATAR && now - embedLastFrame < 1000 / 30) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  embedLastFrame = now;
   if (!assetLoading.hidden) {
     lastFrameTime = fpsStart = null;
     fpsN = 0;

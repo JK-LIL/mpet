@@ -380,3 +380,45 @@ button.on {
   #panel footer { grid-template-columns: repeat(3, auto); }
   #hint { bottom: calc(145px + env(safe-area-inset-bottom)); }
 }
+
+/* 安卓头像嵌入：只保留透明角色画面，由宿主提供圆形底板和点击行为。 */
+html.embed-avatar,
+html.embed-avatar body {
+  background: transparent !important;
+}
+html.embed-avatar #hud,
+html.embed-avatar #panel,
+html.embed-avatar #hint,
+html.embed-avatar #toast,
+html.embed-avatar #overlay,
+html.embed-avatar #pointerOverlay {
+  display: none !important;
+}
+html.embed-avatar .wrap {
+  cursor: default;
+  pointer-events: none;
+}
+html.embed-avatar #assetLoading {
+  background: transparent;
+  padding: 0;
+}
+html.embed-avatar .asset-loading-card {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html.embed-avatar .asset-loading-card h1,
+html.embed-avatar #assetLoadingPhase,
+html.embed-avatar #assetLoadingCount,
+html.embed-avatar #btnSkipGPU {
+  display: none;
+}
+html.embed-avatar #assetLoadingBar {
+  width: 46%;
+  height: 3px;
+  margin: 0 auto;
+  accent-color: var(--accent);
+}
