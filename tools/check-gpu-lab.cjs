@@ -113,8 +113,9 @@ function addressOf(url, params) {
 
 async function waitForGpu(page) {
   try {
-    await page.waitForFunction(() => window.__mera.activeRenderer === 'gpu' || window.__mera.gpuRenderer?.diagnostics.error,
-      null, { timeout: 15000 });
+    await page.waitForFunction(() => (window.__mera.activeRenderer === 'gpu' && !window.__mera.assetLoading) ||
+      window.__mera.gpuRenderer?.diagnostics.error || window.__mera.assetLoadState?.error,
+    null, { timeout: 90000 });
   } catch (error) {
     const startup = await page.evaluate(() => ({ active: window.__mera?.activeRenderer,
       status: document.getElementById('rendererStatus')?.textContent,
@@ -187,8 +188,11 @@ function textureChecks(html) {
     const key = path.posix.join(path.posix.dirname(manifestPath), part.file);
     const entry = assets[key];
     const encoded = typeof entry === 'string' ? entry : entry?.base64 ?? entry?.data;
-    assert(encoded, `缺少内联贴图 ${key}`);
-    const png = PNG.sync.read(Buffer.from(encoded.replace(/^data:image\/png;base64,/, ''), 'base64'));
+    // Runtime-generation bundles retain the manifest but not the PNGs. The
+    // authored PNGs remain a QA baseline; the browser never loads these files.
+    const bytes = encoded ? Buffer.from(encoded.replace(/^data:image\/png;base64,/, ''), 'base64')
+      : readFileSync(path.resolve(__dirname, '../lab', key));
+    const png = PNG.sync.read(bytes);
     assert.deepEqual([png.width, png.height], [part.width, part.height]);
     let visible = 0;
     let feathered = 0;

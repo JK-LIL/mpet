@@ -20,9 +20,17 @@
     <circle id="pointerRing" cx="72" cy="72" r="64"/>
   </svg>
 
-  <div id="loading">正在加载部件…</div>
+  <section id="assetLoading" role="dialog" aria-modal="true" aria-labelledby="assetLoadingTitle" tabindex="-1">
+    <div class="asset-loading-card">
+      <h1 id="assetLoadingTitle">正在准备 Mera</h1>
+      <p id="assetLoadingPhase" role="status">正在加载角色部件…</p>
+      <progress id="assetLoadingBar" aria-label="渲染资源加载进度"></progress>
+      <output id="assetLoadingCount" aria-live="off"></output>
+      <button id="btnSkipGPU" type="button" hidden>使用 SVG 继续</button>
+    </div>
+  </section>
 
-  <div id="hud">
+  <div id="hud" inert>
     <div class="hud-line">
       <span id="hudText">—</span>
       <button id="btnFpsSample" type="button" disabled>实测 5 秒</button>
@@ -36,7 +44,7 @@
     <output id="fpsSampleResult" aria-live="polite"></output>
   </div>
 
-  <div id="panel">
+  <div id="panel" inert>
     <header>
       <strong>Mera 调参</strong>
       <button id="btnPanel" type="button" aria-controls="panelBody">−</button>

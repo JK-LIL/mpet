@@ -48,30 +48,10 @@ function main() {
     [`${base}/hit.json`]: read(`${base}/hit.json`),
   };
   for (const {file} of parts) assets[`${base}/${file}`] = read(`${base}/${file}`);
-  let binaryCount = 0;
-  function embedImage(folder, file) {
-    const relative = posix.normalize(`${folder}/${file}`);
-    if (!relative.startsWith(`${folder}/`) || !/\.(png|webp)$/.test(relative)) {
-      throw new Error(`无效 GPU 图片路径 ${file}`);
-    }
-    const mime = relative.endsWith('.webp') ? 'image/webp' : 'image/png';
-    assets[relative] = `data:${mime};base64,${readFileSync(join(LAB, relative)).toString('base64')}`;
-    binaryCount++;
-  }
-  if (existsSync(join(LAB, 'assets/gpu/manifest.json'))) {
-    const folder = 'assets/gpu';
-    const text = read(`${folder}/manifest.json`);
-    assets[`${folder}/manifest.json`] = text;
-    for (const entry of Object.values(JSON.parse(text).parts)) embedImage(folder, entry.file);
-  }
-  if (existsSync(join(LAB, 'assets/expression/atlas.json'))) {
-    const folder = 'assets/expression';
-    const text = read(`${folder}/atlas.json`);
-    const atlas = JSON.parse(text);
-    assets[`${folder}/atlas.json`] = text;
-    const pages = atlas.pages ?? atlas.images ?? [];
-    for (const page of pages) embedImage(folder, typeof page === 'string' ? page : page.file);
-    for (const entry of Object.values(atlas.parts ?? {})) embedImage(folder, entry.file);
+  // Store only compact geometry/layout metadata. First-load generation draws
+  // the bundled SVG into canvases; no PNG/Base64 textures travel in this HTML.
+  for (const relative of ['assets/gpu/manifest.json', 'assets/expression/atlas.json']) {
+    if (existsSync(join(LAB, relative))) assets[relative] = read(relative);
   }
   const imports = inlineModules(ENTRY);
 
@@ -87,7 +67,7 @@ function main() {
 
   mkdirSync(OUT, {recursive: true});
   writeFileSync(join(OUT, 'mera-lab.html'), out);
-  console.log(`  内联 ${parts.length} 个 SVG 部件、${binaryCount} 张 GPU 图片、命中数据和 ${Object.keys(imports).length} 个 ES 模块`);
+  console.log(`  内联 ${parts.length} 个 SVG 部件、GPU 图集布局（不含 PNG）、命中数据和 ${Object.keys(imports).length} 个 ES 模块`);
   console.log(`  输出 ${(Buffer.byteLength(out) / 1024 / 1024).toFixed(2)} MB → dist/mera-lab.html`);
 }
 

@@ -1,12 +1,12 @@
 # Mera · SVG 母版与 GPU 动效实验室
 
-当前候选保留 SVG 美术母版，提供 WebGL2 二维纹理网格和 SVG 两条绘制路径。物理网格每帧只提交顶点位置，复用纹理、UV 和索引，不再把密集毛丝展开为动态 SVG 路径。口鼻和眉眼使用预生成表情图集，最多四帧预乘 alpha 插值，共用头部姿态。原生 SVG 渲染器作为明确提示的回退和对照保留。
+当前候选保留 SVG 美术母版，提供 WebGL2 二维纹理网格和 SVG 两条绘制路径。物理网格每帧只提交顶点位置，复用纹理、UV 和索引，不再把密集毛丝展开为动态 SVG 路径。口鼻和眉眼使用首次加载时生成的表情图集，最多四帧预乘 alpha 插值，共用头部姿态。原生 SVG 渲染器作为明确提示的回退和对照保留。
 
-这是 GPU 架构候选；当前容器浏览器使用 SwiftShader 软件通道，尚不能据此承诺实体手机的 60/120 FPS。页面「渲染详情」显示实际 GL 设备名称及检测到的软件渲染迹象。
+用户在 Adreno 730 的原生浏览器环境提供了 WebGL2、rAF 120 FPS 的截图，并报告稳定 120。它是该设备的用户现场结果，不是覆盖所有手机与互动场景的实验室保证。容器测试仍使用 SwiftShader 软件通道。页面「渲染详情」显示实际 GL 设备名称及检测到的软件渲染迹象。
 
 ## 先试一下
 
-下载 [当前单文件](../dist/mera-lab.html)，用浏览器直接打开。离线文件包含角色部件、触摸区域、纹理、表情图集、样式和脚本。默认「自动」探测 WebGL2；发现 SwiftShader 等软件图形迹象时，不解码/上传整套纹理，自动使用 SVG 并说明原因。没有软件名称仍只标为硬件状态未知。调参面板可切换自动、强制 WebGL2 和原生 SVG；URL 加 `?renderer=gpu` 可强制 WebGL2 对照，`?renderer=svg` 可直接使用 SVG。WebGL 不可用或资源失败时显示原因并回退。资源准备完成后再测帧率。
+下载 [当前单文件](../dist/mera-lab.html)，用浏览器直接打开。离线文件只包含 SVG 部件、触摸区域、图集布局、样式和脚本，不携带 PNG。首次进入 WebGL2 前会显示加载条，现场生成部件与表情纹理。默认「自动」探测 WebGL2；发现 SwiftShader 等软件图形迹象时，不解码/上传整套纹理，自动使用 SVG 并说明原因。没有软件名称仍只标为硬件状态未知。调参面板可切换自动、强制 WebGL2 和原生 SVG；URL 加 `?renderer=gpu` 可强制 WebGL2 对照，`?renderer=svg` 可直接使用 SVG。WebGL 不可用或资源失败时显示原因并回退。资源准备完成后再测帧率。
 
 [封存的 r11 SVG 提速版](../dist/mera-r11-svg.html) SHA-256 为 `f570a0b22bf68f99d0cc836ed78fcc02d79169e0623fd978159b57ea5c5546d1`。另保留 [r10 初版 SVG](../dist/mera-r10.html) 和 [r9 对照版](../dist/mera-r9.html)。旧版本都能独立打开。
 
@@ -17,7 +17,9 @@
 
 ## GPU 资源与画质预算
 
-九个非面部动件和地面阴影按 2× 生成 PNG，保留透明柔边。眉眼与口鼻分轨装箱，共五页表情图集，最大页边 1982 px。全部纹理基级约 85.37 MiB，含非图集 mipmap 约 93.90 MiB；图片解码、HTML 字符串和浏览器资源还会占额外内存。单文件约 24 MiB，下载和首次解码比 SVG 版更重。放大视图使用有限分辨率纹理，细毛和表情边缘比原 SVG 更柔，尾巴眨眼差异最大。
+九个非面部动件和地面阴影按 2× 从 SVG 绘制为内存 canvas，保留透明柔边。眉眼与口鼻按固定采样参数生成五页图集，最大页边 1982 px。不把结果编码为 PNG/Base64；直接上传 WebGL，保留源 canvas 供上下文恢复。生成分批让出主线程，加载期间暂停互动模拟，完成后进入游戏。失败、取消或选择 SVG 时退出加载界面。
+
+这减少的是下载体积，不是最终纹理尺寸：全部纹理基级仍约 85.37 MiB，含非图集 mipmap 约 93.90 MiB，源画布和浏览器绘制缓存另占内存。生成时只保留最终图集和当前待绘 SVG 图像，不像离线导出那样保留数百份 ImageData。首次启动需要计算时间，本轮未加入跨次 IndexedDB 缓存。放大视图仍是有限分辨率纹理，细毛和表情边缘比原 SVG 更柔。
 
 仅修改 JS/CSS 时重建单文件即可。改 SVG 或表情绘制逻辑后，须先重导出两类资源，再打包：
 
@@ -27,7 +29,7 @@ node tools/export-expression-atlas.cjs
 node tools/bundle-lab.mjs
 ```
 
-导出期间使用离屏浏览器和 Canvas 生成资源；正常运行读取预生成图片，不逐帧栅格化 SVG。无 WebGL2、贴图过大、资源缺失或上传失败时回退 SVG 并显示原因；上下文恢复后在同一 canvas 重建资源，互动场景继续沿用。
+导出工具仍用于维护裁剪边界、图集布局和旧 PNG 基线；单文件构建不内联这些 PNG。运行时只在加载阶段栅格化 SVG，正常互动不逐帧生成图片。无 WebGL2、贴图过大、资源缺失或上传失败时回退 SVG 并显示原因；上下文恢复后在同一 canvas 重建资源，互动场景继续沿用。
 
 ## r11 SVG 历史帧率实测
 
@@ -81,7 +83,8 @@ node tools/bundle-lab.mjs
 | `lab/js/reactions.js` | 分析追蹭笔画，决定尾巴避让方向和回位时机，驱动耳朵、头发等次级动作 |
 | `lab/js/main.js` | 输入、触摸部位、头部姿态、参数、交互时间、调试探针 |
 | `lab/js/gpu-render.js` | WebGL2 纹理网格、图集预乘混合、设备诊断和上下文恢复 |
-| `lab/js/gpu-expression.js`、`lab/js/gpu-assets.js` | 表情帧选择、共享头部仿射与离线纹理解码 |
+| `lab/js/gpu-expression.js`、`lab/js/gpu-assets.js` | 表情帧选择、共享头部仿射与首次纹理生成调度 |
+| `lab/js/gpu-generate-static.js`、`lab/js/gpu-generate-expression.js` | 从原 SVG 生成内存纹理与表情图集，提供真实进度和取消 |
 | `lab/js/svg-render.js` | SVG 对照的镜头、呼吸与部件显示，根据网格生命周期复用绑定 |
 | `lab/js/svg-deform.js` | 把局部形变映射到轮廓、毛流与裁剪路径 |
 | `lab/js/svg-expression.js` | 驱动眼睛、眉毛、口鼻及脸颊 |
@@ -154,6 +157,15 @@ node tools/bundle-lab.mjs
 [手机尺寸的笑脸](shots/09-native-mobile.png) · [追蹭尾巴的微恼表情](shots/10-native-rub.png) · [渲染说明与性能数据](NOTES.md#r10-软件渲染对照)
 
 ## 自动化验证
+
+轻量包的首次生成验收（分段串行）：
+
+```bash
+node tools/check-runtime-generation.cjs /tmp/mera-runtime-generate bundle generate
+node tools/check-runtime-generation.cjs /tmp/mera-runtime-fallback auto svg skip failure
+```
+
+检查包小于 2 MiB、不含 PNG；强制 WebGL2 生成 631 项并上传；加载进度、模拟暂停、离线请求、取消/失败回退、恢复时不重生成。首次生成测试允许较长就绪等待。像素/触控对照可用 `tools/check-gpu-lab.cjs`，`MERA_QA_CASES` 可筛选用例。下列原生 SVG 历史用例须指定 SVG 封存包或 `renderer=svg`，不能把新的默认 auto 当成旧全 SVG 版。
 
 以下命令复用项目的 Chromium 启动器，在当前 Android PRoot 环境中运行。普通手机打开离线文件不需要这些工具。先让基线和新版分别独占浏览器，避免其他测试同时消耗 CPU。截图和 JSON 报告写入各自的输出目录。
 

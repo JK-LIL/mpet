@@ -74,6 +74,15 @@ const pointerOverlay = document.getElementById('pointerOverlay');
 const pointerRing = document.getElementById('pointerRing');
 const svgRenderer = createSVGRenderer(stage);
 const workspace = stage.parentElement;
+workspace.tabIndex = -1;
+const assetLoading = document.getElementById('assetLoading');
+const assetLoadingPhase = document.getElementById('assetLoadingPhase');
+const assetLoadingBar = document.getElementById('assetLoadingBar');
+const assetLoadingCount = document.getElementById('assetLoadingCount');
+const skipGPUButton = document.getElementById('btnSkipGPU');
+const loadingControls = [document.getElementById('hud'), document.getElementById('panel')];
+const assetLoadStats = {done: 0, total: null, label: assetLoadingPhase.textContent, error: '', generationCount: 0, durationMs: 0};
+let loadingReturnFocus = null;
 let stageRect = null;
 let stageViewBox = '';
 const rendererParam = QS.get('renderer');
@@ -82,6 +91,7 @@ let activeRenderer = 'svg';
 let gpuRenderer = null;
 let gpuExpression = null;
 let gpuAssetsPromise = null;
+let gpuSourceParts = null;
 let gpuPreparation = null;
 let gpuPreparedItems = null;
 let gpuFailure = '';
@@ -722,7 +732,7 @@ function tailContactAt(x, y) {
 let newContact = false;
 
 function onDown(e) {
-  if (pointer.id !== null || (e.target !== workspace && !stage.contains(e.target))) return;
+  if (!assetLoading.hidden || pointer.id !== null || (e.target !== workspace && !stage.contains(e.target))) return;
   const w = toWorld(e);
   if (!w) return;
   pointer.id = e.pointerId;
@@ -749,6 +759,7 @@ function onDown(e) {
 }
 
 function onMove(e) {
+  if (!assetLoading.hidden) return;
   if (pointer.id !== null && e.pointerId !== pointer.id) return;
   if (pointer.id === null && e.target !== workspace && !stage.contains(e.target)) return;
   const w = toWorld(e);
@@ -852,6 +863,12 @@ function collectFrameSample(now, simulateMs, renderMs) {
 }
 
 function frame(now) {
+  if (!assetLoading.hidden) {
+    lastFrameTime = fpsStart = null;
+    fpsN = 0;
+    requestAnimationFrame(frame);
+    return;
+  }
   // 帧间真实时间用于 rAF 统计，物理仍限制步长以保护 PBD。
   const elapsed = lastFrameTime === null ? 0 : Math.max(0, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
@@ -900,6 +917,7 @@ function fingerRadius() {
 
 /** 推进物理；表情默认与固定步长探针同步。 */
 function simulate(dt, expressionDt = dt) {
+  if (!assetLoading.hidden) return;
   const sub = Math.max(1, Math.round(P.substeps));
   const h = dt / sub;
 
@@ -1070,48 +1088,151 @@ function allowsWebGL() {
   return requestedRenderer !== 'svg' && !autoUsesSoftwareGL();
 }
 
+function updateAssetLoading(label, done = 0, total = null) {
+  Object.assign(assetLoadStats, {label, done, total});
+  if (assetLoadingPhase.textContent !== label) assetLoadingPhase.textContent = label;
+  if (Number.isFinite(total) && total > 0) {
+    assetLoadingBar.max = total;
+    assetLoadingBar.value = done;
+    assetLoadingCount.textContent = `${done} / ${total} · ${Math.floor(done / total * 100)}%`;
+  } else {
+    assetLoadingBar.removeAttribute('value');
+    assetLoadingCount.textContent = '';
+  }
+}
+
+function showAssetLoading() {
+  if (assetLoading.hidden) loadingReturnFocus = document.activeElement;
+  assetLoading.hidden = false;
+  skipGPUButton.hidden = false;
+  loadingControls.forEach(control => { control.inert = true; });
+  if (pointer.id !== null) onUp({pointerId: pointer.id});
+  stopFrameSample('已暂停，进入互动后可重新采样');
+  skipGPUButton.focus({preventScroll: true});
+}
+
+function hideAssetLoading() {
+  if (assetLoading.hidden) return;
+  const restoreFocus = assetLoading.contains(document.activeElement);
+  assetLoading.hidden = true;
+  loadingControls.forEach(control => { control.inert = false; });
+  if (restoreFocus) (loadingReturnFocus ?? workspace).focus({preventScroll: true});
+  loadingReturnFocus = null;
+  lastFrameTime = fpsStart = null;
+  fpsN = 0;
+}
+
+// 让用户先看到阶段变化，再开始下一项耗时工作。
+const assetLoadingPaint = () => new Promise(resolve => {
+  if (document.hidden) return resolve();
+  const timeout = setTimeout(resolve, 120);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    clearTimeout(timeout);
+    resolve();
+  }));
+});
+
+function cancelGPUPreparation() {
+  if (!gpuPreparation) return;
+  gpuPreparation.finishTiming();
+  gpuPreparation.controller.abort();
+  gpuPreparation = null;
+  if (!gpuExpression) gpuAssetsPromise = null;
+  hideAssetLoading();
+}
+
 async function prepareGPU() {
   if (!allowsWebGL() || !scene || gpuPreparation || gpuRenderer?.diagnostics.contextLost) return;
   if (gpuPreparedItems === scene.items && gpuRenderer?.diagnostics.ready && !gpuFailure) return;
-  const items = scene.items;
   gpuFailure = '';
-  gpuPreparation = (async () => {
-    gpuRenderer ??= createGPURenderer(gpuStage);
-    if (!gpuRenderer) throw new Error('无法初始化 WebGL2');
-    gpuRenderer.onStatusChange = ({ready, contextLost, error}) => {
-      if (ready) gpuFailure = '';
-      if (!contextLost && !error && gpuPreparedItems !== scene.items) void prepareGPU();
-      syncRendererUi();
-    };
-    // 只探测图形通道；自动模式已确认软件渲染时不解码或上传纹理。
-    if (!allowsWebGL()) return;
-    gpuAssetsPromise ??= loadGPUAssets(allParts).then(({partTextures, expressionManifest, expressionImages}) => {
-      const expression = createGPUExpression(expressionManifest, expressionImages);
-      for (let i = 0; i < allParts.length; i++) allParts[i].gpu = partTextures[i];
-      return expression;
-    });
-    try {
-      gpuExpression = await gpuAssetsPromise;
-    } catch (error) {
-      gpuAssetsPromise = null;
-      throw error;
-    }
-    // 异步解码期间可能改选 SVG 或由恢复事件重新判定图形通道。
-    if (!allowsWebGL() || items !== scene.items) return;
-    // 失效期间也允许登记待上传的资源，随后由 renderer 的恢复回调重建。
-    await gpuRenderer.prepare(items, {textures: gpuExpression.textures});
-    gpuPreparedItems = items;
-  })();
-  syncRendererUi();
   try {
-    await gpuPreparation;
+    if (!gpuRenderer) {
+      gpuRenderer = createGPURenderer(gpuStage);
+      if (!gpuRenderer) throw new Error('无法初始化 WebGL2');
+      gpuRenderer.onStatusChange = ({ready, contextLost, error}) => {
+        if (ready) gpuFailure = '';
+        if (!allowsWebGL()) cancelGPUPreparation();
+        else if (!contextLost && !error && gpuPreparedItems !== scene.items) void prepareGPU();
+        syncRendererUi();
+      };
+    }
   } catch (error) {
     gpuFailure = error.message || String(error);
-  } finally {
-    gpuPreparation = null;
+  }
+  // 只探测图形通道；自动模式确认软件渲染时不生成任何纹理。
+  if (gpuFailure || !allowsWebGL()) {
+    hideAssetLoading();
     syncRendererUi();
-    // 加载期间可能切换了网格精度。只上传当前场景对应的最新网格。
-    if (scene.items !== items) void prepareGPU();
+    return;
+  }
+
+  const items = scene.items;
+  const job = gpuPreparation = {controller: new AbortController()};
+  const {signal} = job.controller;
+  const current = () => gpuPreparation === job && !signal.aborted && allowsWebGL();
+  let generated = 0;
+  let generationStarted = null;
+  job.finishTiming = () => {
+    if (generationStarted === null) return;
+    if (gpuPreparation === job) assetLoadStats.durationMs = performance.now() - generationStarted;
+    generationStarted = null;
+  };
+  const generating = !gpuAssetsPromise;
+  if (generating) {
+    Object.assign(assetLoadStats, {error: '', durationMs: 0});
+    updateAssetLoading('正在读取纹理生成清单…');
+    showAssetLoading();
+  }
+  syncRendererUi();
+  try {
+    if (generating) {
+      await assetLoadingPaint();
+      if (!current()) return;
+      generationStarted = performance.now();
+      assetLoadStats.generationCount++;
+      gpuAssetsPromise = loadGPUAssets(gpuSourceParts, {signal, onProgress(done, total, label) {
+        if (!current()) return;
+        generated = total;
+        updateAssetLoading(label, done, total + 1);
+      }});
+      const {partTextures, expressionManifest, expressionImages} = await gpuAssetsPromise;
+      job.finishTiming();
+      if (!current()) return;
+      gpuExpression = createGPUExpression(expressionManifest, expressionImages);
+      for (let i = 0; i < allParts.length; i++) allParts[i].gpu = partTextures[i];
+      gpuSourceParts = null;
+    }
+    if (!current() || items !== scene.items) return;
+    if (generating) {
+      updateAssetLoading('正在上传纹理到 WebGL2…', generated, generated + 1);
+      await assetLoadingPaint();
+      if (!current() || items !== scene.items) return;
+    }
+    // 失效期间也允许登记待上传的资源，由 renderer 在上下文恢复后重建。
+    const ready = await gpuRenderer.prepare(items, {textures: gpuExpression.textures});
+    if (!current() || items !== scene.items) return;
+    if (!ready && !gpuRenderer.diagnostics.contextLost) throw new Error('WebGL2 纹理上传未完成');
+    gpuPreparedItems = items;
+    if (generating && ready) {
+      render();
+      if (activeRenderer === 'gpu') {
+        updateAssetLoading('加载完成', generated + 1, generated + 1);
+        await assetLoadingPaint();
+      }
+    }
+  } catch (error) {
+    if (!current()) return;
+    if (!gpuExpression) gpuAssetsPromise = null;
+    gpuFailure = error.message || String(error);
+    assetLoadStats.error = gpuFailure;
+  } finally {
+    job.finishTiming();
+    if (gpuPreparation === job) {
+      gpuPreparation = null;
+      if (items !== scene.items) void prepareGPU();
+      if (!gpuPreparation || gpuExpression) hideAssetLoading();
+      syncRendererUi();
+    }
   }
 }
 
@@ -1456,12 +1577,15 @@ function setViewZoom(value) {
 function wireButtons() {
   rendererChoice.value = requestedRenderer;
   rendererChoice.disabled = false;
-  rendererChoice.addEventListener('change', () => {
-    requestedRenderer = rendererChoice.value;
-    void prepareGPU();
-    render();
+  const selectRenderer = mode => {
+    requestedRenderer = rendererChoice.value = mode;
+    if (!allowsWebGL()) cancelGPUPreparation();
+    else void prepareGPU();
+    if (assetLoading.hidden) render();
     syncRendererUi();
-  });
+  };
+  rendererChoice.addEventListener('change', () => selectRenderer(rendererChoice.value));
+  skipGPUButton.addEventListener('click', () => selectRenderer('svg'));
   const detailsButton = document.getElementById('btnRendererDetails');
   const details = document.getElementById('rendererDetails');
   detailsButton.addEventListener('click', () => {
@@ -1633,6 +1757,10 @@ async function boot() {
   setViewZoom(P.viewZoom);
   const parts = await loadParts('assets/parts');
   allParts = parts;
+  // SVG 绑定表情时会移动部分节点；为稍后生成留一份作者态表情源。
+  gpuSourceParts = parts.map(part => EXPRESSION_PARTS.has(part.id)
+    ? {...part, group: part.group.cloneNode(true), defs: part.defs.cloneNode(true)}
+    : part);
   scene = buildScene(parts, P, quality);
   tailItem = scene.items.find((it) => it.id === 'tail');
   applyDebugVisibility();
@@ -1647,29 +1775,33 @@ async function boot() {
     toggleState.btnMesh = true;
     syncToggles();
   }
-  if (DEBUG.probe === 'bench') await prepareGPU();
-  if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
-  state.frozen = !!DEBUG.probe || DEBUG.freeze;
-  render();
-  syncRendererUi();
-  if (DEBUG.probe !== 'bench') void prepareGPU();
-
-  requestAnimationFrame(frame);
-
   if (QS.has('debug')) {
     window.__mera = {
       P, DEBUG, QS, pointer, reactions, state, cam, headPose, mood,
       get scene() { return scene; },
       get activeRenderer() { return activeRenderer; },
       get gpuRenderer() { return gpuRenderer; },
+      get assetLoading() { return !assetLoading.hidden; },
+      get assetLoadState() { return Object.freeze({active: !assetLoading.hidden, ...assetLoadStats}); },
+      get gpuAtlasSizes() { return gpuExpression?.textures.map(({image}) => ({width: image.width, height: image.height})) ?? []; },
       simulate, render, updateBreath, fingerRadius, svgRenderer,
       tailDodge, tailRub, hitTestAt, findZoneAt, eyeRenderState,
     };
   }
 
-  const loading = document.getElementById('loading');
-  loading.classList.add('hide');
-  setTimeout(() => loading.remove(), 500);
+  const preparing = prepareGPU();
+  const startupSignal = gpuPreparation?.controller.signal;
+  if (startupSignal) {
+    await Promise.race([preparing, new Promise(resolve => startupSignal.addEventListener('abort', resolve, {once: true}))]);
+  } else {
+    await preparing;
+  }
+  hideAssetLoading();
+  if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
+  state.frozen = !!DEBUG.probe || DEBUG.freeze;
+  render();
+  syncRendererUi();
+  requestAnimationFrame(frame);
 }
 
 /** 在躲开的真实尾羽上找一小段往返路径，避免探针擦到遮挡尾巴的头发。 */
@@ -1913,5 +2045,8 @@ function runBench(dt) {
 
 boot().catch((e) => {
   console.error(e);
-  document.getElementById('loading').textContent = '加载失败：' + e.message;
+  assetLoadStats.error = e.message || String(e);
+  updateAssetLoading(`角色部件加载失败：${assetLoadStats.error}`);
+  assetLoadingBar.hidden = true;
+  skipGPUButton.hidden = true;
 });
