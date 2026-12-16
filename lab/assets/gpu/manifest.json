@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scale": 2,
+  "padding": 4,
+  "parts": {
+    "shadow": {
+      "file": "shadow.png",
+      "bounds": {
+        "x": 22.5,
+        "y": 711.5,
+        "w": 877,
+        "h": 131
+      },
+      "width": 1754,
+      "height": 262,
+      "bytes": 639863
+    },
+    "tail": {
+      "file": "tail.png",
+      "bounds": {
+        "x": 454,
+        "y": 216,
+        "w": 443.5,
+        "h": 576.5
+      },
+      "width": 887,
+      "height": 1153,
+      "bytes": 942548
+    },
+    "haunches": {
+      "file": "haunches.png",
+      "bounds": {
+        "x": 67.5,
+        "y": 557,
+        "w": 593,
+        "h": 225
+      },
+      "width": 1186,
+      "height": 450,
+      "bytes": 445885
+    },
+    "ears": {
+      "file": "ears.png",
+      "bounds": {
+        "x": 104,
+        "y": 95,
+        "w": 526,
+        "h": 299.5
+      },
+      "width": 1052,
+      "height": 599,
+      "bytes": 576757
+    },
+    "body": {
+      "file": "body.png",
+      "bounds": {
+        "x": 51.5,
+        "y": 236.5,
+        "w": 624.5,
+        "h": 543.5
+      },
+      "width": 1249,
+      "height": 1087,
+      "bytes": 1540512
+    },
+    "chest-ruff": {
+      "file": "chest-ruff.png",
+      "bounds": {
+        "x": 99.5,
+        "y": 539,
+        "w": 522,
+        "h": 246
+      },
+      "width": 1044,
+      "height": 492,
+      "bytes": 652091
+    },
+    "limbs": {
+      "file": "limbs.png",
+      "bounds": {
+        "x": 185,
+        "y": 665.5,
+        "w": 358,
+        "h": 141.5
+      },
+      "width": 716,
+      "height": 283,
+      "bytes": 258987
+    },
+    "ahoge": {
+      "file": "ahoge.png",
+      "bounds": {
+        "x": 271.5,
+        "y": 133.5,
+        "w": 180.5,
+        "h": 130.5
+      },
+      "width": 361,
+      "height": 261,
+      "bytes": 91554
+    },
+    "hair-wings": {
+      "file": "hair-wings.png",
+      "bounds": {
+        "x": 17,
+        "y": 190,
+        "w": 672.5,
+        "h": 372.5
+      },
+      "width": 1345,
+      "height": 745,
+      "bytes": 895671
+    },
+    "hair-locks": {
+      "file": "hair-locks.png",
+      "bounds": {
+        "x": 170.5,
+        "y": 233,
+        "w": 388,
+        "h": 169.5
+      },
+      "width": 776,
+      "height": 339,
+      "bytes": 329312
+    }
+  }
+}

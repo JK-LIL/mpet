@@ -386,4 +386,28 @@ r10 用户报告约 24 FPS。r11 在同一 Chromium 153 软件渲染环境中串
 
 同机专项对比 47.8→53.4 FPS，超过25ms帧52→30。独立整包五场景复测为待机59.8、自动59.2、慢摸56.2、快摸57.8、追尾49.4 FPS，仍未达到所有场景60目标。追尾触摸期间尾部几何采样峰值维持2.60 CSS px，释放期间尾部峰值0.40→1.85，耳部触摸峰值1.70→2.85，松手7秒候选全体最大轮廓采样误差0.78 CSS px。网格结果保持一致。独立测量摘要追加在 performance-r11.json，历史记录保留，不替换或挑选高值。
 
-当前发布候选 SHA-256 f570a0b22bf68f99d0cc836ed78fcc02d79169e0623fd978159b57ea5c5546d1。
+r11 SVG 封存包 SHA-256 f570a0b22bf68f99d0cc836ed78fcc02d79169e0623fd978159b57ea5c5546d1，文件为 `dist/mera-r11-svg.html`。
+
+## 16. GPU 二维网格架构原型
+
+用户指出应先解决根因而非仅把 SVG 逼近 60 FPS。原生 SVG 回退路径把 PBD 网格展开到密集曲线控制点，再序列化 `d`，更新裁剪和渐变。锁几何消融证明该整条链有成本，但并未区分 JS、Blink 路径处理、paint、raster 和 composite 的占比。SVG 是母版格式，并不要求运行时每帧仍重写 SVG DOM。
+
+新增 WebGL2 运行时复用部件纹理、静态 UV 和索引，PBD 只更新顶点位置。9 个非面部动件加阴影使用 2× 预生成 PNG，五个面部层的图集分口鼻/眉眼，最多四帧预乘 alpha 混合，共用头部仿射。静态 GPU/SVG 样张轮廓 IoU 0.997，平均预乘像素误差约 2.6/255；图集的尾巴眨眼更柔，单独表情样张 RGB MAE 7.84/255。纹理基级 85.37 MiB，加非图集 mipmap 约 93.90 MiB，不包括解码副本、单文件文本和驱动开销。单文件约 24.16 MiB。
+
+### 不能混淆 WebGL 接口与硬件 GPU
+
+本测试器位于 Android PRoot/Ubuntu arm64 中，运行独立 headless Chromium。`--enable-unsafe-swiftshader` 只允许软件回退，单凭参数不能判定后端；实际上下文 `UNMASKED_RENDERER_WEBGL` 返回 ANGLE / SwiftShader Device / SwiftShader driver 才确认本次 WebGL 走 CPU。兼容 shim 只处理该浏览器树的 SwiftShader JIT 映射，不接入 Android 系统图形驱动。此信息也不能确认 SVG 各阶段的 CPU/GPU 分配。原生 Android Chrome/WebView 的实际 GPU 和刷新率未测，不可把手机尺寸模拟当作实体 GPU 测量。
+
+同一 d3e14817 包、390×844/DPR2、每项 5 秒真实 rAF 串行对照：
+
+| 场景 | WebGL2/SwiftShader FPS | SVG FPS | WebGL2 P95 ms | SVG P95 ms |
+|---|---:|---:|---:|---:|
+| 待机 | 14.75 | 60.00 | 83.4 | 16.7 |
+| 自动摸头 | 12.36 | 59.21 | 100.0 | 16.8 |
+| 慢摸 | 12.39 | 54.42 | 100.0 | 33.3 |
+| 快摸 | 12.43 | 57.22 | 100.0 | 16.8 |
+| 追尾 | 12.72 | 52.63 | 100.0 | 33.4 |
+
+完整摘要保存为 `lab/performance-gpu-prototype.json`。这证明软件通道下 GPU 路线是回退，不是提速；不得挑选结果或声称手机 60/120。自动模式仅在明确检测到软件 GL 迹象时优先 SVG，强制 WebGL2 对照仍可选择。没有软件名称不等于已验证硬件加速，显示状态为 unknown。
+
+已分段通过离线资源、透明边、层序/only/hide、三档精度重建、固定轨迹物理一致、可信 CDP 头尾触摸、无 WebGL 回退、上下文丢失/恢复。GPU 初始化与上传的失败必须维持 ready=false，空句柄/GL 错误及时抛出并清理资源；16 项故障注入覆盖恢复失败再 prepare 的重试。最终包 SHA-256 `e6f04e692d83189e537ee6af51596878bb8d8176faaa3602c73a9e59efe517fa` 已以同一 SHA 分两段复核 13/13：显式 WebGL2 诊断、自动软件回退零 PNG 解码/零纹理挂载、静态/半恼/闭眼画面、独立微恼脸层、精度重建、同画布上下文丢失/恢复、可信头尾触摸、显式 SVG、verify/tail 固定轨迹和无 WebGL 回退。摘要见 `lab/verification-gpu-candidate.json`。此验收证明功能和软件通道策略有效，不证明实体手机帧率目标已达到。

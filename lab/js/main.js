@@ -7,6 +7,9 @@ import {clamp} from './util.js';
 import {loadParts} from './loader.js';
 import {buildScene, sampleDisp, sampleStencil} from './scene.js';
 import {createSVGRenderer} from './svg-render.js';
+import {createGPURenderer} from './gpu-render.js';
+import {createGPUExpression} from './gpu-expression.js';
+import {loadGPUAssets} from './gpu-assets.js';
 import {Reactions, TailDodge, TailRub} from './reactions.js';
 
 const W = 1280;
@@ -63,6 +66,7 @@ const pointer = {
 };
 
 const stage = document.getElementById('stage');
+const gpuStage = document.getElementById('gpuStage');
 const overlay = document.getElementById('overlay');
 const overlayWorld = document.getElementById('overlayWorld');
 const meshOverlay = document.getElementById('meshOverlay');
@@ -72,6 +76,15 @@ const svgRenderer = createSVGRenderer(stage);
 const workspace = stage.parentElement;
 let stageRect = null;
 let stageViewBox = '';
+const rendererParam = QS.get('renderer');
+let requestedRenderer = rendererParam === 'gpu' || rendererParam === 'svg' ? rendererParam : 'auto';
+let activeRenderer = 'svg';
+let gpuRenderer = null;
+let gpuExpression = null;
+let gpuAssetsPromise = null;
+let gpuPreparation = null;
+let gpuPreparedItems = null;
+let gpuFailure = '';
 
 /**
  * 摄像机：世界坐标 1280×900，屏幕可以是任意比例。
@@ -90,11 +103,9 @@ function fitCamera() {
   cam.dpr = dpr;
   cam.cw = Math.round(cssW * dpr);
   cam.ch = Math.round(cssH * dpr);
-  const viewBox = `0 0 ${cam.cw} ${cam.ch}`;
-  if (viewBox !== stageViewBox) {
-    stage.setAttribute('viewBox', viewBox);
-    stageViewBox = viewBox;
-  }
+  stageViewBox = `0 0 ${cam.cw} ${cam.ch}`;
+  if (gpuStage.width !== cam.cw) gpuStage.width = cam.cw;
+  if (gpuStage.height !== cam.ch) gpuStage.height = cam.ch;
 
   // 角色包围盒（各部件 bounds 的并集）
   let x0 = 1e9;
@@ -432,6 +443,10 @@ function warpedTailAlpha(it, x, y) {
 function hitTestAt(x, y, aboveTail = false) {
   if (!scene) return null;
   let eyeFx;
+  let expressionAlpha;
+  const atlasArgs = activeRenderer === 'gpu' && gpuExpression
+    ? {items: scene.items, only: DEBUG.only, forceStatic: DEBUG.static, mood, P}
+    : null;
   for (let i = scene.items.length - 1; i >= 0; i--) {
     const it = scene.items[i];
     if (aboveTail && it.id === 'tail') break;
@@ -444,7 +459,22 @@ function hitTestAt(x, y, aboveTail = false) {
     let ry = y;
     if (EXPRESSION_PARTS.has(it.id)) {
       eyeFx ??= eyeRenderState();
-      if (eyeFx.alpha[it.id] <= 0.003) continue;
+      const affine = atlasArgs && gpuExpression.affineForHit(it, atlasArgs);
+      const alpha = atlasArgs && !affine
+        ? (expressionAlpha ??= gpuExpressionAlpha(scene.items, eyeFx.alpha))
+        : eyeFx.alpha;
+      if (alpha[it.id] <= 0.003) continue;
+      if (affine) {
+        // 图集已烘焙闭眼和下落，反解与渲染相同的头部仿射即可。
+        const [a, b, c, d, tx, ty] = affine;
+        const det = a * d - b * c;
+        if (Math.abs(det) > 1e-6) {
+          rx = (d * (x - tx) - c * (y - ty)) / det;
+          ry = (a * (y - ty) - b * (x - tx)) / det;
+          if (partAlphaAt(it.part, rx, ry) > 24) return it;
+          continue;
+        }
+      }
       const sq = eyeFx.squash[it.id];
       if (sq) ry = sq.y + (y - sq.y) / sq.s;
     }
@@ -787,6 +817,14 @@ let fpsN = 0;
 const SAMPLE_MS = 5000;
 let fpsSample = null;
 
+function stopFrameSample(message) {
+  if (!fpsSample) return;
+  fpsSample = null;
+  fpsSampleButton.textContent = '再测 5 秒';
+  fpsSampleButton.removeAttribute('aria-disabled');
+  fpsSampleResult.textContent = message;
+}
+
 function collectFrameSample(now, simulateMs, renderMs) {
   const sample = fpsSample;
   if (!sample) return;
@@ -809,11 +847,8 @@ function collectFrameSample(now, simulateMs, renderMs) {
   const count = intervals.length;
   const fps = count * 1000 / elapsed;
   const p95 = intervals[Math.ceil(count * 0.95) - 1];
-  fpsSampleResult.textContent = `${fps.toFixed(1)} FPS · P95 ${p95.toFixed(1)} ms · >25 ms ${sample.slowFrames} 帧` +
-    ` · JS 均值 模拟 ${(sample.simulateMs / count).toFixed(2)} / 渲染 ${(sample.renderMs / count).toFixed(2)} ms`;
-  fpsSampleButton.textContent = '再测 5 秒';
-  fpsSampleButton.removeAttribute('aria-disabled');
-  fpsSample = null;
+  stopFrameSample(`${rendererName(activeRenderer)} · rAF ${fps.toFixed(1)} FPS · P95 ${p95.toFixed(1)} ms · >25 ms ${sample.slowFrames} 帧` +
+    ` · JS 均值 模拟 ${(sample.simulateMs / count).toFixed(2)} / 渲染 ${(sample.renderMs / count).toFixed(2)} ms`);
 }
 
 function frame(now) {
@@ -979,6 +1014,37 @@ function isVisible(it) {
   return it.visible !== false && (!DEBUG.only || it.id === DEBUG.only);
 }
 
+/** 当图集退回独立纹理时，和 SVG 使用同一套图层透明度规则。 */
+function gpuExpressionAlpha(items, alpha) {
+  const shown = id => items.some(it => it.id === id && isVisible(it));
+  const face = shown('face');
+  const pout = shown('face-pout');
+  const open = shown('eyes-open');
+  const angry = shown('eyes-pout');
+  const closed = shown('eyes-closed');
+  if (face && pout && open && angry && closed) return alpha;
+
+  const opacity = {...alpha};
+  if (face && !pout) opacity.face = 1;
+  if (pout && !face) opacity['face-pout'] = 1;
+  if ((open || angry || closed) && !(open && angry && closed)) {
+    const preview = clamp(P.eyePreview ?? 0, 0, 1);
+    const closure = Math.max(clamp(mood.eyes, 0, 1), smooth(mood.poutBlink), preview);
+    const lid = smooth((closure - 0.73) / 0.20);
+    if (open && angry) {
+      const faceMix = Math.max(smooth(mood.poutFace), clamp(P.expressionPreview ?? 0, 0, 1));
+      const exactPout = faceMix === 1 && closure === 0;
+      opacity['eyes-open'] = exactPout ? 0 : 1 - lid;
+      opacity['eyes-pout'] = exactPout ? 1 : 0;
+    } else if (preview > 0) {
+      opacity['eyes-open'] *= 1 - lid;
+      opacity['eyes-pout'] *= 1 - lid;
+      opacity['eyes-closed'] = Math.max(opacity['eyes-closed'], lid);
+    }
+  }
+  return opacity;
+}
+
 let overlayTransform = '';
 let overlayViewBox = '';
 let overlayMeshVisible = false;
@@ -986,6 +1052,68 @@ let overlayPointerVisible = false;
 let overlayPointerActive = false;
 let overlayPointerTransform = '';
 let overlayPointerStrokeScale = 0;
+
+function setActiveRenderer(mode) {
+  if (activeRenderer === mode) return;
+  activeRenderer = mode;
+  stage.toggleAttribute('hidden', mode === 'gpu');
+  gpuStage.hidden = mode !== 'gpu';
+  stopFrameSample('渲染器已切换，请重新采样');
+  syncRendererUi();
+}
+
+function autoUsesSoftwareGL() {
+  return requestedRenderer === 'auto' && Boolean(gpuRenderer?.diagnostics.softwareHint);
+}
+
+function allowsWebGL() {
+  return requestedRenderer !== 'svg' && !autoUsesSoftwareGL();
+}
+
+async function prepareGPU() {
+  if (!allowsWebGL() || !scene || gpuPreparation || gpuRenderer?.diagnostics.contextLost) return;
+  if (gpuPreparedItems === scene.items && gpuRenderer?.diagnostics.ready && !gpuFailure) return;
+  const items = scene.items;
+  gpuFailure = '';
+  gpuPreparation = (async () => {
+    gpuRenderer ??= createGPURenderer(gpuStage);
+    if (!gpuRenderer) throw new Error('无法初始化 WebGL2');
+    gpuRenderer.onStatusChange = ({ready, contextLost, error}) => {
+      if (ready) gpuFailure = '';
+      if (!contextLost && !error && gpuPreparedItems !== scene.items) void prepareGPU();
+      syncRendererUi();
+    };
+    // 只探测图形通道；自动模式已确认软件渲染时不解码或上传纹理。
+    if (!allowsWebGL()) return;
+    gpuAssetsPromise ??= loadGPUAssets(allParts).then(({partTextures, expressionManifest, expressionImages}) => {
+      const expression = createGPUExpression(expressionManifest, expressionImages);
+      for (let i = 0; i < allParts.length; i++) allParts[i].gpu = partTextures[i];
+      return expression;
+    });
+    try {
+      gpuExpression = await gpuAssetsPromise;
+    } catch (error) {
+      gpuAssetsPromise = null;
+      throw error;
+    }
+    // 异步解码期间可能改选 SVG 或由恢复事件重新判定图形通道。
+    if (!allowsWebGL() || items !== scene.items) return;
+    // 失效期间也允许登记待上传的资源，随后由 renderer 的恢复回调重建。
+    await gpuRenderer.prepare(items, {textures: gpuExpression.textures});
+    gpuPreparedItems = items;
+  })();
+  syncRendererUi();
+  try {
+    await gpuPreparation;
+  } catch (error) {
+    gpuFailure = error.message || String(error);
+  } finally {
+    gpuPreparation = null;
+    syncRendererUi();
+    // 加载期间可能切换了网格精度。只上传当前场景对应的最新网格。
+    if (scene.items !== items) void prepareGPU();
+  }
+}
 
 // 只影响部件绘制近似，物理和触摸仍逐帧按原网格计算。
 const motion = {nowMs: 0, active: false, started: false, speedCss: 0, tailDodging: false};
@@ -1001,7 +1129,7 @@ function render(now = performance.now()) {
   const pv = breathPivot();
   const items = scene.items;
   const eyeFx = eyeRenderState();
-  svgRenderer.render({
+  const args = {
     items,
     only: DEBUG.only,
     cam,
@@ -1015,7 +1143,20 @@ function render(now = performance.now()) {
     mood,
     P,
     quality,
-  });
+    expression: gpuExpression,
+  };
+  let drawnByGPU = false;
+  if (allowsWebGL() && !gpuFailure && gpuPreparedItems === items && gpuRenderer?.diagnostics.ready) {
+    try {
+      drawnByGPU = gpuRenderer.render({...args, alpha: gpuExpressionAlpha(items, args.alpha)});
+      if (!drawnByGPU && !gpuRenderer.diagnostics.contextLost) gpuFailure = 'WebGL2 没有绘制画面';
+    } catch (error) {
+      gpuFailure = error.message || String(error);
+    }
+    if (gpuFailure) syncRendererUi();
+  }
+  setActiveRenderer(drawnByGPU ? 'gpu' : 'svg');
+  if (!drawnByGPU) svgRenderer.render(args);
   updateOverlay(pv);
   updateMs = performance.now() - t0;
 }
@@ -1106,6 +1247,9 @@ function drawMeshOverlay() {
 const hud = document.getElementById('hudText');
 const fpsSampleButton = document.getElementById('btnFpsSample');
 const fpsSampleResult = document.getElementById('fpsSampleResult');
+const rendererChoice = document.getElementById('rendererChoice');
+const rendererStatus = document.getElementById('rendererStatus');
+const glRendererText = document.getElementById('glRendererText');
 const panel = document.getElementById('panelBody');
 const zoomInput = document.getElementById('viewZoom');
 const zoomValue = document.getElementById('viewZoomValue');
@@ -1116,10 +1260,41 @@ const ZONE_NAMES = {
   tail: '尾巴', body: '身体', paw: '爪子',
 };
 
+function rendererName(mode) {
+  return mode === 'gpu' ? 'WebGL2' : '原生 SVG';
+}
+
+function syncRendererUi() {
+  const diagnostics = gpuRenderer?.diagnostics;
+  const active = rendererName(activeRenderer);
+  const allowsGPU = allowsWebGL();
+  const error = gpuFailure || diagnostics?.error;
+  let status = '';
+  if (autoUsesSoftwareGL()) {
+    status = '检测到软件图形通道，自动使用 SVG。';
+  } else if (allowsGPU && diagnostics?.contextLost) {
+    status = 'WebGL2 上下文丢失，等待恢复。当前使用原生 SVG。';
+  } else if (allowsGPU && error) {
+    status = `WebGL2 不可用，已回退到原生 SVG。${error}`;
+  } else if (allowsGPU && activeRenderer !== 'gpu') {
+    status = '正在准备 WebGL2，当前使用原生 SVG。';
+  }
+  if (rendererStatus.textContent !== status) rendererStatus.textContent = status;
+
+  const gl = diagnostics?.unmaskedRenderer || diagnostics?.renderer;
+  const softwareHint = diagnostics?.softwareHint;
+  const fallbackParts = diagnostics?.svgFallbackParts;
+  glRendererText.textContent = `当前渲染器 ${active} · GL ${gl || '未取得设备信息'}` +
+    (softwareHint ? ` · 检测到软件渲染 ${softwareHint}` : ' · 硬件加速状态未知') +
+    (fallbackParts?.length ? ` · 运行时 SVG 栅格化 ${fallbackParts.join('、')}` : '') +
+    (diagnostics?.restoreCount ? ` · 上下文恢复 ${diagnostics.restoreCount} 次` : '');
+  updateHud();
+}
+
 function updateHud() {
-  const fps = state.fps > 0 ? `${state.fps} FPS` : '— FPS';
+  const fps = state.fps > 0 ? `rAF ${state.fps} FPS` : 'rAF — FPS';
   const parts = scene?.items.filter((it) => it.dynamic && isVisible(it)) ?? [];
-  let txt = `${fps}（rAF） · 原生 SVG · ${parts.length} 个软体部件`;
+  let txt = `${fps} · ${rendererName(activeRenderer)} · ${parts.length} 个软体部件`;
   const details = [];
   if (DEBUG.info) {
     for (const it of parts) {
@@ -1140,7 +1315,7 @@ function updateHud() {
       ` · 快摸 ${mood.fast.toFixed(2)} 闭眼 ${mood.eyes.toFixed(2)}` +
       ` · 尾巴 ${mood.tail.toFixed(2)} 微恼 ${mood.pout.toFixed(2)}` +
       ` · 双耳 ${mood.earL.toFixed(2)}/${mood.earR.toFixed(2)}` +
-      ` · SVG 更新 JS ${updateMs.toFixed(1)} ms`;
+      ` · 渲染更新 JS ${updateMs.toFixed(1)} ms`;
   }
   if (probeResult) txt += ` | ${probeResult}`;
   const fullText = txt + details.map(({text}) => ` | ${text}`).join('');
@@ -1279,6 +1454,21 @@ function setViewZoom(value) {
 }
 
 function wireButtons() {
+  rendererChoice.value = requestedRenderer;
+  rendererChoice.disabled = false;
+  rendererChoice.addEventListener('change', () => {
+    requestedRenderer = rendererChoice.value;
+    void prepareGPU();
+    render();
+    syncRendererUi();
+  });
+  const detailsButton = document.getElementById('btnRendererDetails');
+  const details = document.getElementById('rendererDetails');
+  detailsButton.addEventListener('click', () => {
+    details.hidden = !details.hidden;
+    detailsButton.setAttribute('aria-expanded', String(!details.hidden));
+  });
+
   fpsSampleButton.disabled = false;
   fpsSampleButton.addEventListener('click', () => {
     if (fpsSample) return;
@@ -1342,6 +1532,7 @@ function wireButtons() {
       reactions.reset();
       resetHeadPose();
       resetMood();
+      void prepareGPU();
       toast(`网格精度：${q.selectedOptions[0].textContent}`);
     });
   }
@@ -1456,10 +1647,12 @@ async function boot() {
     toggleState.btnMesh = true;
     syncToggles();
   }
+  if (DEBUG.probe === 'bench') await prepareGPU();
   if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
   state.frozen = !!DEBUG.probe || DEBUG.freeze;
   render();
-  updateHud();
+  syncRendererUi();
+  if (DEBUG.probe !== 'bench') void prepareGPU();
 
   requestAnimationFrame(frame);
 
@@ -1467,6 +1660,8 @@ async function boot() {
     window.__mera = {
       P, DEBUG, QS, pointer, reactions, state, cam, headPose, mood,
       get scene() { return scene; },
+      get activeRenderer() { return activeRenderer; },
+      get gpuRenderer() { return gpuRenderer; },
       simulate, render, updateBreath, fingerRadius, svgRenderer,
       tailDodge, tailRub, hitTestAt, findZoneAt, eyeRenderState,
     };
@@ -1681,11 +1876,12 @@ function runBench(dt) {
     updateBreath();
     simulate(dt);
   };
+  const finish = () => (activeRenderer === 'gpu' ? gpuRenderer : svgRenderer).finish();
   const measure = () => {
     for (let i = 0; i < 8; i++) {
       step();
       render();
-      svgRenderer.finish();
+      finish();
     }
     let sim = 0;
     let update = 0;
@@ -1696,7 +1892,7 @@ function runBench(dt) {
       const b = performance.now();
       render();
       const c = performance.now();
-      svgRenderer.finish();
+      finish();
       const d = performance.now();
       sim += b - a;
       update += c - b;
@@ -1711,7 +1907,7 @@ function runBench(dt) {
   pointer.targetPress = 1;
   const press = measure();
   const cost = ({sim, update, sync}) => `${sim.toFixed(2)} / ${update.toFixed(2)} / ${sync.toFixed(2)}`;
-  probeResult = `BENCH ${frames} 步均值（模拟 JS / SVG 更新 JS / 同步，ms/步）` +
+  probeResult = `BENCH ${rendererName(activeRenderer)} ${frames} 步均值（模拟 JS / 渲染 JS / 同步，ms/步）` +
     ` · 待机 ${cost(idle)} · 按压 ${cost(press)} · 浏览器绘制不计入`;
 }
 

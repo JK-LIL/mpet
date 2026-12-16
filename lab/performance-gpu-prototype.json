@@ -1,0 +1,658 @@
+{
+  "bundle": "/root/work/mpet/dist/mera-lab.html",
+  "sha256": "d3e14817ecaef7f5705119d3665a41d7fb7cdd1ba16b4743195befd70be1b72c",
+  "viewport": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 2,
+    "isMobile": true,
+    "hasTouch": true
+  },
+  "browser": "153.0.8010.12",
+  "channel": {
+    "actualRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "software": true,
+    "environment": "Chromium headless in Android PRoot, emulated mobile viewport, rAF callbacks"
+  },
+  "compare": [
+    {
+      "mode": "idle",
+      "gpu": {
+        "fps": 14.75,
+        "p95Ms": 83.4,
+        "slowFrames": 74
+      },
+      "svg": {
+        "fps": 60,
+        "p95Ms": 16.7,
+        "slowFrames": 0
+      }
+    },
+    {
+      "mode": "auto",
+      "gpu": {
+        "fps": 12.36,
+        "p95Ms": 100,
+        "slowFrames": 62
+      },
+      "svg": {
+        "fps": 59.21,
+        "p95Ms": 16.8,
+        "slowFrames": 4
+      }
+    },
+    {
+      "mode": "slow",
+      "gpu": {
+        "fps": 12.39,
+        "p95Ms": 100,
+        "slowFrames": 63
+      },
+      "svg": {
+        "fps": 54.42,
+        "p95Ms": 33.3,
+        "slowFrames": 22
+      }
+    },
+    {
+      "mode": "fast",
+      "gpu": {
+        "fps": 12.43,
+        "p95Ms": 100,
+        "slowFrames": 63
+      },
+      "svg": {
+        "fps": 57.22,
+        "p95Ms": 16.8,
+        "slowFrames": 11
+      }
+    },
+    {
+      "mode": "tail",
+      "gpu": {
+        "fps": 12.72,
+        "p95Ms": 100,
+        "slowFrames": 64
+      },
+      "svg": {
+        "fps": 52.63,
+        "p95Ms": 33.4,
+        "slowFrames": 30
+      }
+    }
+  ],
+  "status": "GPU architecture prototype; hardware-device performance unverified",
+  "environment": "Android PRoot headless Chromium; measured WebGL context is SwiftShader software, not Android hardware GPU",
+  "testType": "sequential real-rAF 5-second scenes with CDP touch; successful tests mean valid input/measurement, not 60FPS compliance",
+  "rawReport": "/tmp/mera-gpu-lead-perf/report.json",
+  "cases": [
+    {
+      "name": "perf-idle-gpu",
+      "ok": true,
+      "gl": {
+        "mode": "webgl2",
+        "ready": true,
+        "contextLost": false,
+        "restoreCount": 0,
+        "error": null,
+        "svgFallbackParts": [],
+        "vendor": "WebKit",
+        "renderer": "WebKit WebGL",
+        "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "softwareHint": "SwiftShader",
+        "hardwareStatus": "software-hint",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+        "unmaskedVendor": "Google Inc. (Google)",
+        "maxTextureSize": 8192
+      },
+      "fps": 14.75,
+      "durationMs": 5016.5,
+      "frameCount": 74,
+      "p95Ms": 83.4,
+      "slowFrames": 74,
+      "eyesPeak": 0,
+      "physicsSeconds": 3.7,
+      "renderedPoses": 75,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchMove": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchEnd": {
+            "sent": 0,
+            "acknowledged": 0
+          }
+        },
+        "delivered": {},
+        "inWindow": {},
+        "coalescedInWindow": 0,
+        "activeFrames": 0,
+        "pointerTravel": 0,
+        "zones": {},
+        "touchSamples": 0,
+        "touchHits": 0,
+        "touchParts": {},
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-idle-svg",
+      "ok": true,
+      "gl": null,
+      "fps": 60,
+      "durationMs": 5016.4,
+      "frameCount": 301,
+      "p95Ms": 16.7,
+      "slowFrames": 0,
+      "eyesPeak": 0,
+      "physicsSeconds": 5.02,
+      "renderedPoses": 286,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchMove": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchEnd": {
+            "sent": 0,
+            "acknowledged": 0
+          }
+        },
+        "delivered": {},
+        "inWindow": {},
+        "coalescedInWindow": 0,
+        "activeFrames": 0,
+        "pointerTravel": 0,
+        "zones": {},
+        "touchSamples": 0,
+        "touchHits": 0,
+        "touchParts": {},
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-auto-svg",
+      "ok": true,
+      "gl": null,
+      "fps": 59.21,
+      "durationMs": 5016.4,
+      "frameCount": 297,
+      "p95Ms": 16.8,
+      "slowFrames": 4,
+      "eyesPeak": 0,
+      "physicsSeconds": 5.02,
+      "renderedPoses": 297,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchMove": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchEnd": {
+            "sent": 0,
+            "acknowledged": 0
+          }
+        },
+        "delivered": {},
+        "inWindow": {},
+        "coalescedInWindow": 0,
+        "activeFrames": 298,
+        "pointerTravel": 242.27,
+        "zones": {
+          "head": 298
+        },
+        "touchSamples": 0,
+        "touchHits": 0,
+        "touchParts": {},
+        "autoHits": 298,
+        "autoParts": {
+          "hair-wings": 117,
+          "hair-locks": 181
+        }
+      }
+    },
+    {
+      "name": "perf-auto-gpu",
+      "ok": true,
+      "gl": {
+        "mode": "webgl2",
+        "ready": true,
+        "contextLost": false,
+        "restoreCount": 0,
+        "error": null,
+        "svgFallbackParts": [],
+        "vendor": "WebKit",
+        "renderer": "WebKit WebGL",
+        "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "softwareHint": "SwiftShader",
+        "hardwareStatus": "software-hint",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+        "unmaskedVendor": "Google Inc. (Google)",
+        "maxTextureSize": 8192
+      },
+      "fps": 12.36,
+      "durationMs": 5016.4,
+      "frameCount": 62,
+      "p95Ms": 100,
+      "slowFrames": 62,
+      "eyesPeak": 0,
+      "physicsSeconds": 3.1,
+      "renderedPoses": 63,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchMove": {
+            "sent": 0,
+            "acknowledged": 0
+          },
+          "touchEnd": {
+            "sent": 0,
+            "acknowledged": 0
+          }
+        },
+        "delivered": {},
+        "inWindow": {},
+        "coalescedInWindow": 0,
+        "activeFrames": 63,
+        "pointerTravel": 239.26,
+        "zones": {
+          "head": 63
+        },
+        "touchSamples": 0,
+        "touchHits": 0,
+        "touchParts": {},
+        "autoHits": 63,
+        "autoParts": {
+          "hair-wings": 33,
+          "hair-locks": 30
+        }
+      }
+    },
+    {
+      "name": "perf-slow-gpu",
+      "ok": true,
+      "gl": {
+        "mode": "webgl2",
+        "ready": true,
+        "contextLost": false,
+        "restoreCount": 0,
+        "error": null,
+        "svgFallbackParts": [],
+        "vendor": "WebKit",
+        "renderer": "WebKit WebGL",
+        "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "softwareHint": "SwiftShader",
+        "hardwareStatus": "software-hint",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+        "unmaskedVendor": "Google Inc. (Google)",
+        "maxTextureSize": 8192
+      },
+      "fps": 12.39,
+      "durationMs": 5083,
+      "frameCount": 63,
+      "p95Ms": 100,
+      "slowFrames": 63,
+      "eyesPeak": 0,
+      "physicsSeconds": 3.15,
+      "renderedPoses": 64,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 1,
+            "acknowledged": 1
+          },
+          "touchMove": {
+            "sent": 291,
+            "acknowledged": 291
+          },
+          "touchEnd": {
+            "sent": 1,
+            "acknowledged": 1
+          }
+        },
+        "delivered": {
+          "pointerdown": 1,
+          "pointermove": 59,
+          "pointerup": 1
+        },
+        "inWindow": {
+          "pointerdown": 1,
+          "pointermove": 56
+        },
+        "coalescedInWindow": 277,
+        "activeFrames": 57,
+        "pointerTravel": 111.1,
+        "zones": {
+          "head": 57
+        },
+        "touchSamples": 57,
+        "touchHits": 57,
+        "touchParts": {
+          "hair-locks": 48,
+          "hair-wings": 9
+        },
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-slow-svg",
+      "ok": true,
+      "gl": null,
+      "fps": 54.42,
+      "durationMs": 5016.5,
+      "frameCount": 273,
+      "p95Ms": 33.3,
+      "slowFrames": 22,
+      "eyesPeak": 0.45,
+      "physicsSeconds": 4.97,
+      "renderedPoses": 274,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 1,
+            "acknowledged": 1
+          },
+          "touchMove": {
+            "sent": 291,
+            "acknowledged": 291
+          },
+          "touchEnd": {
+            "sent": 1,
+            "acknowledged": 1
+          }
+        },
+        "delivered": {
+          "pointerdown": 1,
+          "pointermove": 223,
+          "pointerup": 1
+        },
+        "inWindow": {
+          "pointerdown": 1,
+          "pointermove": 223,
+          "pointerup": 1
+        },
+        "coalescedInWindow": 291,
+        "activeFrames": 267,
+        "pointerTravel": 113.44,
+        "zones": {
+          "head": 267
+        },
+        "touchSamples": 224,
+        "touchHits": 224,
+        "touchParts": {
+          "hair-locks": 162,
+          "hair-wings": 62
+        },
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-fast-svg",
+      "ok": true,
+      "gl": null,
+      "fps": 57.22,
+      "durationMs": 5033.1,
+      "frameCount": 288,
+      "p95Ms": 16.8,
+      "slowFrames": 11,
+      "eyesPeak": 1,
+      "physicsSeconds": 5,
+      "renderedPoses": 289,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 1,
+            "acknowledged": 1
+          },
+          "touchMove": {
+            "sent": 291,
+            "acknowledged": 291
+          },
+          "touchEnd": {
+            "sent": 1,
+            "acknowledged": 1
+          }
+        },
+        "delivered": {
+          "pointerdown": 1,
+          "pointermove": 229,
+          "pointerup": 1
+        },
+        "inWindow": {
+          "pointerdown": 1,
+          "pointermove": 229,
+          "pointerup": 1
+        },
+        "coalescedInWindow": 291,
+        "activeFrames": 283,
+        "pointerTravel": 112.42,
+        "zones": {
+          "head": 283
+        },
+        "touchSamples": 230,
+        "touchHits": 230,
+        "touchParts": {
+          "hair-locks": 201,
+          "hair-wings": 29
+        },
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-fast-gpu",
+      "ok": true,
+      "gl": {
+        "mode": "webgl2",
+        "ready": true,
+        "contextLost": false,
+        "restoreCount": 0,
+        "error": null,
+        "svgFallbackParts": [],
+        "vendor": "WebKit",
+        "renderer": "WebKit WebGL",
+        "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "softwareHint": "SwiftShader",
+        "hardwareStatus": "software-hint",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+        "unmaskedVendor": "Google Inc. (Google)",
+        "maxTextureSize": 8192
+      },
+      "fps": 12.43,
+      "durationMs": 5066.5,
+      "frameCount": 63,
+      "p95Ms": 100,
+      "slowFrames": 63,
+      "eyesPeak": 1,
+      "physicsSeconds": 3.15,
+      "renderedPoses": 64,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 1,
+            "acknowledged": 1
+          },
+          "touchMove": {
+            "sent": 291,
+            "acknowledged": 291
+          },
+          "touchEnd": {
+            "sent": 1,
+            "acknowledged": 1
+          }
+        },
+        "delivered": {
+          "pointerdown": 1,
+          "pointermove": 60,
+          "pointerup": 1
+        },
+        "inWindow": {
+          "pointerdown": 1,
+          "pointermove": 56
+        },
+        "coalescedInWindow": 274,
+        "activeFrames": 57,
+        "pointerTravel": 109.09,
+        "zones": {
+          "head": 57
+        },
+        "touchSamples": 57,
+        "touchHits": 57,
+        "touchParts": {
+          "hair-locks": 53,
+          "hair-wings": 4
+        },
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-tail-gpu",
+      "ok": true,
+      "gl": {
+        "mode": "webgl2",
+        "ready": true,
+        "contextLost": false,
+        "restoreCount": 0,
+        "error": null,
+        "svgFallbackParts": [],
+        "vendor": "WebKit",
+        "renderer": "WebKit WebGL",
+        "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "softwareHint": "SwiftShader",
+        "hardwareStatus": "software-hint",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+        "unmaskedVendor": "Google Inc. (Google)",
+        "maxTextureSize": 8192
+      },
+      "fps": 12.72,
+      "durationMs": 5033.2,
+      "frameCount": 64,
+      "p95Ms": 100,
+      "slowFrames": 64,
+      "eyesPeak": 0,
+      "physicsSeconds": 3.2,
+      "renderedPoses": 65,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 3,
+            "acknowledged": 3
+          },
+          "touchMove": {
+            "sent": 3,
+            "acknowledged": 3
+          },
+          "touchEnd": {
+            "sent": 3,
+            "acknowledged": 3
+          }
+        },
+        "delivered": {
+          "pointerdown": 3,
+          "pointermove": 3,
+          "pointerup": 3
+        },
+        "inWindow": {
+          "pointerdown": 3,
+          "pointermove": 2,
+          "pointerup": 2
+        },
+        "coalescedInWindow": 2,
+        "activeFrames": 37,
+        "pointerTravel": 75.19,
+        "zones": {
+          "tail": 22,
+          "none": 15
+        },
+        "touchSamples": 5,
+        "touchHits": 5,
+        "touchParts": {
+          "tail": 5
+        },
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    },
+    {
+      "name": "perf-tail-svg",
+      "ok": true,
+      "gl": null,
+      "fps": 52.63,
+      "durationMs": 5016.5,
+      "frameCount": 264,
+      "p95Ms": 33.4,
+      "slowFrames": 30,
+      "eyesPeak": 0,
+      "physicsSeconds": 4.97,
+      "renderedPoses": 265,
+      "input": {
+        "dispatched": {
+          "touchStart": {
+            "sent": 3,
+            "acknowledged": 3
+          },
+          "touchMove": {
+            "sent": 3,
+            "acknowledged": 3
+          },
+          "touchEnd": {
+            "sent": 3,
+            "acknowledged": 3
+          }
+        },
+        "delivered": {
+          "pointerdown": 3,
+          "pointermove": 3,
+          "pointerup": 3
+        },
+        "inWindow": {
+          "pointerdown": 3,
+          "pointermove": 3,
+          "pointerup": 3
+        },
+        "coalescedInWindow": 3,
+        "activeFrames": 167,
+        "pointerTravel": 74.65,
+        "zones": {
+          "tail": 104,
+          "none": 63
+        },
+        "touchSamples": 6,
+        "touchHits": 6,
+        "touchParts": {
+          "tail": 6
+        },
+        "autoHits": 0,
+        "autoParts": {}
+      }
+    }
+  ]
+}

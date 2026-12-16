@@ -30,12 +30,15 @@ html, body {
 }
 .wrap:active { cursor: grabbing; }
 
-#stage {
+#stage, #gpuStage {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+#stage[hidden], #gpuStage[hidden] { display: none; }
+#stage {
   overflow: visible;
   will-change: transform;
 }
@@ -109,19 +112,21 @@ html, body {
   border-radius: 999px;
   max-width: calc(100% - 28px);
   pointer-events: none;
+  overflow-wrap: anywhere;
 }
-#btnFpsSample {
+@media (min-width: 721px) {
+  #hud { max-width: calc(100% - 274px); }
+}
+.hud-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+#btnFpsSample, #btnRendererDetails {
   min-height: 32px;
-  margin-left: 4px;
-  border-color: var(--accent);
   color: var(--ink);
   pointer-events: auto;
 }
-#fpsSampleResult {
-  display: block;
-  overflow-wrap: anywhere;
-}
-#fpsSampleResult:empty { display: none; }
+#btnFpsSample { border-color: var(--accent); }
+#rendererStatus, #fpsSampleResult { display: block; }
+#rendererStatus:empty, #fpsSampleResult:empty { display: none; }
+#rendererDetails { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 
 #panel {
   position: absolute;

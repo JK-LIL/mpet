@@ -10,6 +10,7 @@
 <body>
 <div class="wrap">
   <svg id="stage" viewBox="0 0 1280 900" preserveAspectRatio="none" role="img" aria-label="可触摸的 Mera"></svg>
+  <canvas id="gpuStage" role="img" aria-label="可触摸的 Mera" hidden></canvas>
   <svg id="overlay" viewBox="0 0 1280 900" preserveAspectRatio="none" aria-hidden="true">
     <g id="overlayWorld">
       <path id="meshOverlay" class="is-hidden"/>
@@ -22,8 +23,16 @@
   <div id="loading">正在加载部件…</div>
 
   <div id="hud">
-    <span id="hudText">—</span>
-    <button id="btnFpsSample" type="button" disabled>实测 5 秒</button>
+    <div class="hud-line">
+      <span id="hudText">—</span>
+      <button id="btnFpsSample" type="button" disabled>实测 5 秒</button>
+      <button id="btnRendererDetails" type="button" aria-controls="rendererDetails" aria-expanded="false">渲染详情</button>
+    </div>
+    <output id="rendererStatus" aria-live="polite"></output>
+    <div id="rendererDetails" hidden>
+      <div id="glRendererText"></div>
+      <div>采样统计浏览器 rAF 回调间隔与 JS 耗时。</div>
+    </div>
     <output id="fpsSampleResult" aria-live="polite"></output>
   </div>
 
@@ -39,6 +48,14 @@
         <input id="viewZoom" type="range" min="0.8" max="2.5" step="0.05" value="1">
         <button id="btnZoomReset" type="button" title="恢复默认构图">还原</button>
       </div>
+      <label class="sel renderer-control">
+        <span>渲染模式</span>
+        <select id="rendererChoice" disabled>
+          <option value="auto">自动</option>
+          <option value="gpu">强制 WebGL2</option>
+          <option value="svg">原生 SVG</option>
+        </select>
+      </label>
     </div>
     <footer>
       <label class="sel" title="网格精度：越低越省电，越高越细腻">

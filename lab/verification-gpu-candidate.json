@@ -1,0 +1,3100 @@
+{
+  "sha256": "e6f04e692d83189e537ee6af51596878bb8d8176faaa3602c73a9e59efe517fa",
+  "status": "architecture candidate; hardware-device FPS not verified",
+  "reports": [
+    {
+      "rawReport": "/tmp/mera-gpu-final-e6f-visual/report.json",
+      "browser": "153.0.8010.12",
+      "cases": [
+        {
+          "name": "default-gpu-diagnostics",
+          "ok": true,
+          "data": {
+            "svg": false,
+            "canvas": true,
+            "canvasVisible": true,
+            "contexts": [
+              {
+                "id": "gpuStage",
+                "kind": "webgl2",
+                "visible": true,
+                "lost": false,
+                "width": 780,
+                "height": 1688,
+                "vendor": "WebKit",
+                "renderer": "WebKit WebGL",
+                "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                "maxTextureSize": 8192,
+                "unmaskedVendor": "Google Inc. (Google)",
+                "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                "attributes": {
+                  "alpha": true,
+                  "antialias": true,
+                  "depth": false,
+                  "desynchronized": false,
+                  "failIfMajorPerformanceCaveat": false,
+                  "powerPreference": "high-performance",
+                  "premultipliedAlpha": true,
+                  "preserveDrawingBuffer": false,
+                  "stencil": false,
+                  "xrCompatible": false
+                }
+              }
+            ],
+            "gpu": true,
+            "requests": [],
+            "events": [],
+            "errors": [],
+            "app": "gpu",
+            "diagnostics": {
+              "mode": "webgl2",
+              "ready": true,
+              "contextLost": false,
+              "restoreCount": 0,
+              "error": null,
+              "svgFallbackParts": [],
+              "vendor": "WebKit",
+              "renderer": "WebKit WebGL",
+              "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+              "softwareHint": "SwiftShader",
+              "hardwareStatus": "software-hint",
+              "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+              "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+              "unmaskedVendor": "Google Inc. (Google)",
+              "maxTextureSize": 8192
+            },
+            "httpRequests": 0,
+            "warnings": [
+              "[.WebGL-0x1404acfe00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+              "[.WebGL-0x1404acfe00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+              "[.WebGL-0x1404acfe00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+              "[.WebGL-0x1404acfe00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+            ]
+          }
+        },
+        {
+          "name": "auto-software-svg-no-decode",
+          "ok": true,
+          "data": {
+            "svg": true,
+            "canvas": true,
+            "canvasVisible": false,
+            "contexts": [
+              {
+                "id": "gpuStage",
+                "kind": "webgl2",
+                "visible": false,
+                "lost": false,
+                "width": 780,
+                "height": 1688,
+                "vendor": "WebKit",
+                "renderer": "WebKit WebGL",
+                "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                "maxTextureSize": 8192,
+                "unmaskedVendor": "Google Inc. (Google)",
+                "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                "attributes": {
+                  "alpha": true,
+                  "antialias": true,
+                  "depth": false,
+                  "desynchronized": false,
+                  "failIfMajorPerformanceCaveat": false,
+                  "powerPreference": "high-performance",
+                  "premultipliedAlpha": true,
+                  "preserveDrawingBuffer": false,
+                  "stencil": false,
+                  "xrCompatible": false
+                }
+              }
+            ],
+            "gpu": false,
+            "requests": [],
+            "events": [],
+            "errors": [],
+            "app": "svg",
+            "diagnostics": {
+              "mode": "webgl2",
+              "ready": false,
+              "contextLost": false,
+              "restoreCount": 0,
+              "error": null,
+              "svgFallbackParts": [],
+              "vendor": "WebKit",
+              "renderer": "WebKit WebGL",
+              "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+              "softwareHint": "SwiftShader",
+              "hardwareStatus": "software-hint",
+              "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+              "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+              "unmaskedVendor": "Google Inc. (Google)",
+              "maxTextureSize": 8192
+            },
+            "pngDecodes": 0,
+            "attachedGpuTextures": [],
+            "status": "检测到软件图形通道，自动使用 SVG。",
+            "httpRequests": 0,
+            "warnings": []
+          }
+        },
+        {
+          "name": "visual-static",
+          "ok": true,
+          "data": {
+            "metrics": {
+              "leftArea": 322984,
+              "rightArea": 322376,
+              "union": 323189,
+              "iou": 0.997,
+              "meanPremultipliedError": 2.619,
+              "maxPremultipliedError": 117.18,
+              "fringePixels": 30678,
+              "fringeMeanError": 6.304
+            },
+            "states": {
+              "gpu": {
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                },
+                "scene": {
+                  "hud": "rAF 15 FPS · WebGL2 · 14 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    0,
+                    0
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              },
+              "svg": {
+                "backend": {
+                  "svg": true,
+                  "canvas": true,
+                  "canvasVisible": false,
+                  "contexts": [],
+                  "gpu": false,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "svg",
+                  "diagnostics": null
+                },
+                "scene": {
+                  "hud": "rAF 54 FPS · 原生 SVG · 14 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    0,
+                    0
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              }
+            }
+          }
+        },
+        {
+          "name": "visual-half-pout",
+          "ok": true,
+          "data": {
+            "metrics": {
+              "leftArea": 322984,
+              "rightArea": 322376,
+              "union": 323189,
+              "iou": 0.997,
+              "meanPremultipliedError": 2.588,
+              "maxPremultipliedError": 117.18,
+              "fringePixels": 30678,
+              "fringeMeanError": 6.304
+            },
+            "states": {
+              "gpu": {
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                },
+                "scene": {
+                  "hud": "rAF 15 FPS · WebGL2 · 14 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    0.5,
+                    0
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              },
+              "svg": {
+                "backend": {
+                  "svg": true,
+                  "canvas": true,
+                  "canvasVisible": false,
+                  "contexts": [],
+                  "gpu": false,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "svg",
+                  "diagnostics": null
+                },
+                "scene": {
+                  "hud": "rAF 44 FPS · 原生 SVG · 14 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    0.5,
+                    0
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              }
+            }
+          }
+        },
+        {
+          "name": "visual-closed-eye",
+          "ok": true,
+          "data": {
+            "metrics": {
+              "leftArea": 322984,
+              "rightArea": 322376,
+              "union": 323189,
+              "iou": 0.997,
+              "meanPremultipliedError": 2.513,
+              "maxPremultipliedError": 117.18,
+              "fringePixels": 30678,
+              "fringeMeanError": 6.304
+            },
+            "states": {
+              "gpu": {
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                },
+                "scene": {
+                  "hud": "rAF 16 FPS · WebGL2 · 14 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    0.5,
+                    1
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              },
+              "svg": {
+                "backend": {
+                  "svg": true,
+                  "canvas": true,
+                  "canvasVisible": false,
+                  "contexts": [],
+                  "gpu": false,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "svg",
+                  "diagnostics": null
+                },
+                "scene": {
+                  "hud": "rAF 46 FPS · 原生 SVG · 14 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    0.5,
+                    1
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "rawReport": "/tmp/mera-gpu-final-e6f-interaction/report.json",
+      "browser": "153.0.8010.12",
+      "cases": [
+        {
+          "name": "visual-only-face-pout",
+          "ok": true,
+          "data": {
+            "metrics": {
+              "leftArea": 25981,
+              "rightArea": 25882,
+              "union": 25985,
+              "iou": 0.996,
+              "meanPremultipliedError": 1.702,
+              "maxPremultipliedError": 53.624,
+              "fringePixels": 21320,
+              "fringeMeanError": 1.624
+            },
+            "states": {
+              "gpu": {
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                },
+                "scene": {
+                  "hud": "rAF 30 FPS · WebGL2 · 1 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    1,
+                    0
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": [
+                  "[.WebGL-0x4c01315200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+                  "[.WebGL-0x4c01315200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+                  "[.WebGL-0x4c01315200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+                  "[.WebGL-0x4c01315200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+                ]
+              },
+              "svg": {
+                "backend": {
+                  "svg": true,
+                  "canvas": true,
+                  "canvasVisible": false,
+                  "contexts": [],
+                  "gpu": false,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "svg",
+                  "diagnostics": null
+                },
+                "scene": {
+                  "hud": "rAF 52 FPS · 原生 SVG · 1 个软体部件",
+                  "frozen": true,
+                  "zone": "none",
+                  "mood": {
+                    "eyes": 0,
+                    "tailAmt": 0,
+                    "pout": 0,
+                    "poutFace": 0,
+                    "poutBlink": 0
+                  },
+                  "preview": [
+                    1,
+                    0
+                  ],
+                  "visible": [
+                    "shadow",
+                    "tail",
+                    "haunches",
+                    "ears",
+                    "body",
+                    "chest-ruff",
+                    "limbs",
+                    "face",
+                    "face-pout",
+                    "eyes-open",
+                    "eyes-pout",
+                    "eyes-closed",
+                    "ahoge",
+                    "hair-wings",
+                    "hair-locks"
+                  ],
+                  "mesh": {
+                    "tail": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 54080,
+                      "sumY": 40346.66666666664
+                    },
+                    "haunches": {
+                      "points": 55,
+                      "max": 0,
+                      "sumX": 20020,
+                      "sumY": 36831.66666666668
+                    },
+                    "ears": {
+                      "points": 84,
+                      "max": 0,
+                      "sumX": 30828,
+                      "sumY": 20552
+                    },
+                    "body": {
+                      "points": 143,
+                      "max": 0,
+                      "sumX": 52052,
+                      "sumY": 72691.66666666661
+                    },
+                    "chest-ruff": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 23671.999999999996,
+                      "sumY": 43604.000000000015
+                    },
+                    "limbs": {
+                      "points": 50,
+                      "max": 0,
+                      "sumX": 18200.000000000004,
+                      "sumY": 36849.99999999998
+                    },
+                    "face": {
+                      "points": 80,
+                      "max": 0,
+                      "sumX": 29120.000000000004,
+                      "sumY": 44160
+                    },
+                    "face-pout": {
+                      "points": 75,
+                      "max": 0,
+                      "sumX": 27300,
+                      "sumY": 41250
+                    },
+                    "eyes-open": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47985.00000000003
+                    },
+                    "eyes-pout": {
+                      "points": 90,
+                      "max": 0,
+                      "sumX": 32760,
+                      "sumY": 41070.000000000015
+                    },
+                    "eyes-closed": {
+                      "points": 105,
+                      "max": 0,
+                      "sumX": 38220,
+                      "sumY": 47074.99999999997
+                    },
+                    "ahoge": {
+                      "points": 48,
+                      "max": 0,
+                      "sumX": 17360,
+                      "sumY": 9536.000000000005
+                    },
+                    "hair-wings": {
+                      "points": 144,
+                      "max": 0,
+                      "sumX": 51120,
+                      "sumY": 54143.99999999999
+                    },
+                    "hair-locks": {
+                      "points": 66,
+                      "max": 0,
+                      "sumX": 24046,
+                      "sumY": 20966.000000000007
+                    }
+                  }
+                },
+                "httpRequests": 0,
+                "warnings": []
+              }
+            }
+          }
+        },
+        {
+          "name": "gpu-quality-rebuild",
+          "ok": true,
+          "data": {
+            "samples": [
+              {
+                "value": "1",
+                "mesh": {
+                  "tail": {
+                    "points": 80,
+                    "max": 1.533312135865478,
+                    "sumX": 54175.4643287475,
+                    "sumY": 40329.06471173746
+                  },
+                  "haunches": {
+                    "points": 55,
+                    "max": 1.4210854715202004e-14,
+                    "sumX": 20020,
+                    "sumY": 36831.66666666668
+                  },
+                  "ears": {
+                    "points": 84,
+                    "max": 0.6882785852545815,
+                    "sumX": 30828.002881757457,
+                    "sumY": 20592.200620100262
+                  },
+                  "body": {
+                    "points": 143,
+                    "max": 4.263256414560601e-14,
+                    "sumX": 52052,
+                    "sumY": 72691.66666666661
+                  },
+                  "chest-ruff": {
+                    "points": 66,
+                    "max": 2.842170943040401e-14,
+                    "sumX": 23671.999999999996,
+                    "sumY": 43604.000000000015
+                  },
+                  "limbs": {
+                    "points": 50,
+                    "max": 0,
+                    "sumX": 18200.000000000004,
+                    "sumY": 36849.99999999998
+                  },
+                  "face": {
+                    "points": 80,
+                    "max": 1.4210854715202004e-14,
+                    "sumX": 29120.000000000004,
+                    "sumY": 44160
+                  },
+                  "face-pout": {
+                    "points": 75,
+                    "max": 1.4210854715202004e-14,
+                    "sumX": 27300,
+                    "sumY": 41250
+                  },
+                  "eyes-open": {
+                    "points": 105,
+                    "max": 0,
+                    "sumX": 38220,
+                    "sumY": 47985.00000000003
+                  },
+                  "eyes-pout": {
+                    "points": 90,
+                    "max": 0,
+                    "sumX": 32760,
+                    "sumY": 41070.000000000015
+                  },
+                  "eyes-closed": {
+                    "points": 105,
+                    "max": 0,
+                    "sumX": 38220,
+                    "sumY": 47074.99999999997
+                  },
+                  "ahoge": {
+                    "points": 48,
+                    "max": 3.290897806720066,
+                    "sumX": 17436.62134744584,
+                    "sumY": 9531.897246922104
+                  },
+                  "hair-wings": {
+                    "points": 144,
+                    "max": 2.842170943040401e-14,
+                    "sumX": 51120,
+                    "sumY": 54143.99999999999
+                  },
+                  "hair-locks": {
+                    "points": 66,
+                    "max": 0,
+                    "sumX": 24046,
+                    "sumY": 20966.000000000007
+                  }
+                },
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                }
+              },
+              {
+                "value": "1.8",
+                "mesh": {
+                  "tail": {
+                    "points": 30,
+                    "max": 2.1275983410921673,
+                    "sumX": 20324.214675292398,
+                    "sumY": 15129.34193817019
+                  },
+                  "haunches": {
+                    "points": 18,
+                    "max": 7.105427357601002e-15,
+                    "sumX": 6552,
+                    "sumY": 12054.000000000004
+                  },
+                  "ears": {
+                    "points": 28,
+                    "max": 0.9731760779001402,
+                    "sumX": 10276.00328340164,
+                    "sumY": 6865.883190085038
+                  },
+                  "body": {
+                    "points": 56,
+                    "max": 7.105427357601002e-15,
+                    "sumX": 20384,
+                    "sumY": 28466.666666666664
+                  },
+                  "chest-ruff": {
+                    "points": 24,
+                    "max": 0,
+                    "sumX": 8608,
+                    "sumY": 15856.000000000004
+                  },
+                  "limbs": {
+                    "points": 18,
+                    "max": 0,
+                    "sumX": 6552,
+                    "sumY": 13265.999999999996
+                  },
+                  "face": {
+                    "points": 27,
+                    "max": 0,
+                    "sumX": 9828,
+                    "sumY": 14904
+                  },
+                  "face-pout": {
+                    "points": 27,
+                    "max": 0,
+                    "sumX": 9828,
+                    "sumY": 14850
+                  },
+                  "eyes-open": {
+                    "points": 36,
+                    "max": 0,
+                    "sumX": 13104,
+                    "sumY": 16452.000000000004
+                  },
+                  "eyes-pout": {
+                    "points": 36,
+                    "max": 0,
+                    "sumX": 13104,
+                    "sumY": 16427.999999999993
+                  },
+                  "eyes-closed": {
+                    "points": 36,
+                    "max": 0,
+                    "sumX": 13104,
+                    "sumY": 16140.000000000002
+                  },
+                  "ahoge": {
+                    "points": 20,
+                    "max": 2.93116289785942,
+                    "sumX": 7261.07258151613,
+                    "sumY": 3982.569016310953
+                  },
+                  "hair-wings": {
+                    "points": 54,
+                    "max": 7.105427357601002e-15,
+                    "sumX": 19170,
+                    "sumY": 20304.00000000001
+                  },
+                  "hair-locks": {
+                    "points": 28,
+                    "max": 0,
+                    "sumX": 10201.333333333334,
+                    "sumY": 8894.666666666664
+                  }
+                },
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                }
+              },
+              {
+                "value": "0.7",
+                "mesh": {
+                  "tail": {
+                    "points": 180,
+                    "max": 2.2802391225691987,
+                    "sumX": 121950.04636716933,
+                    "sumY": 90781.72379137363
+                  },
+                  "haunches": {
+                    "points": 90,
+                    "max": 2.842170943040401e-14,
+                    "sumX": 32760,
+                    "sumY": 60270.00000000011
+                  },
+                  "ears": {
+                    "points": 160,
+                    "max": 1.0371741300520296,
+                    "sumX": 58720.00504134833,
+                    "sumY": 39234.49868058384
+                  },
+                  "body": {
+                    "points": 288,
+                    "max": 4.263256414560601e-14,
+                    "sumX": 104832,
+                    "sumY": 146399.99999999997
+                  },
+                  "chest-ruff": {
+                    "points": 120,
+                    "max": 2.842170943040401e-14,
+                    "sumX": 43040.00000000001,
+                    "sumY": 79279.99999999996
+                  },
+                  "limbs": {
+                    "points": 84,
+                    "max": 0,
+                    "sumX": 30576,
+                    "sumY": 61907.99999999995
+                  },
+                  "face": {
+                    "points": 154,
+                    "max": 0,
+                    "sumX": 56055.999999999985,
+                    "sumY": 85008
+                  },
+                  "face-pout": {
+                    "points": 147,
+                    "max": 0,
+                    "sumX": 53508,
+                    "sumY": 80849.99999999996
+                  },
+                  "eyes-open": {
+                    "points": 220,
+                    "max": 0,
+                    "sumX": 80080,
+                    "sumY": 100539.99999999991
+                  },
+                  "eyes-pout": {
+                    "points": 189,
+                    "max": 0,
+                    "sumX": 68796,
+                    "sumY": 86246.99999999994
+                  },
+                  "eyes-closed": {
+                    "points": 180,
+                    "max": 0,
+                    "sumX": 65520,
+                    "sumY": 80700.00000000001
+                  },
+                  "ahoge": {
+                    "points": 108,
+                    "max": 3.0530276705579786,
+                    "sumX": 39207.585278581784,
+                    "sumY": 21505.431086462926
+                  },
+                  "hair-wings": {
+                    "points": 299,
+                    "max": 4.263256414560601e-14,
+                    "sumX": 106145,
+                    "sumY": 112423.99999999993
+                  },
+                  "hair-locks": {
+                    "points": 105,
+                    "max": 0,
+                    "sumX": 38254.99999999999,
+                    "sumY": 33355
+                  }
+                },
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                }
+              },
+              {
+                "value": "1",
+                "mesh": {
+                  "tail": {
+                    "points": 80,
+                    "max": 2.207800321549536,
+                    "sumX": 54199.548507837615,
+                    "sumY": 40346.53089938517
+                  },
+                  "haunches": {
+                    "points": 55,
+                    "max": 1.4210854715202004e-14,
+                    "sumX": 20020,
+                    "sumY": 36831.66666666668
+                  },
+                  "ears": {
+                    "points": 84,
+                    "max": 0.9985852921831493,
+                    "sumX": 30828.005002237143,
+                    "sumY": 20597.886466527514
+                  },
+                  "body": {
+                    "points": 143,
+                    "max": 4.263256414560601e-14,
+                    "sumX": 52052,
+                    "sumY": 72691.66666666661
+                  },
+                  "chest-ruff": {
+                    "points": 66,
+                    "max": 2.842170943040401e-14,
+                    "sumX": 23671.999999999996,
+                    "sumY": 43604.000000000015
+                  },
+                  "limbs": {
+                    "points": 50,
+                    "max": 0,
+                    "sumX": 18200.000000000004,
+                    "sumY": 36849.99999999998
+                  },
+                  "face": {
+                    "points": 80,
+                    "max": 1.4210854715202004e-14,
+                    "sumX": 29120.000000000004,
+                    "sumY": 44160
+                  },
+                  "face-pout": {
+                    "points": 75,
+                    "max": 1.4210854715202004e-14,
+                    "sumX": 27300,
+                    "sumY": 41250
+                  },
+                  "eyes-open": {
+                    "points": 105,
+                    "max": 0,
+                    "sumX": 38220,
+                    "sumY": 47985.00000000003
+                  },
+                  "eyes-pout": {
+                    "points": 90,
+                    "max": 0,
+                    "sumX": 32760,
+                    "sumY": 41070.000000000015
+                  },
+                  "eyes-closed": {
+                    "points": 105,
+                    "max": 0,
+                    "sumX": 38220,
+                    "sumY": 47074.99999999997
+                  },
+                  "ahoge": {
+                    "points": 48,
+                    "max": 3.0046848986279087,
+                    "sumX": 17425.97625453146,
+                    "sumY": 9558.016140989765
+                  },
+                  "hair-wings": {
+                    "points": 144,
+                    "max": 2.842170943040401e-14,
+                    "sumX": 51120,
+                    "sumY": 54143.99999999999
+                  },
+                  "hair-locks": {
+                    "points": 66,
+                    "max": 0,
+                    "sumX": 24046,
+                    "sumY": 20966.000000000007
+                  }
+                },
+                "backend": {
+                  "svg": false,
+                  "canvas": true,
+                  "canvasVisible": true,
+                  "contexts": [
+                    {
+                      "id": "gpuStage",
+                      "kind": "webgl2",
+                      "visible": true,
+                      "lost": false,
+                      "width": 780,
+                      "height": 1688,
+                      "vendor": "WebKit",
+                      "renderer": "WebKit WebGL",
+                      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                      "maxTextureSize": 8192,
+                      "unmaskedVendor": "Google Inc. (Google)",
+                      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                      "attributes": {
+                        "alpha": true,
+                        "antialias": true,
+                        "depth": false,
+                        "desynchronized": false,
+                        "failIfMajorPerformanceCaveat": false,
+                        "powerPreference": "high-performance",
+                        "premultipliedAlpha": true,
+                        "preserveDrawingBuffer": false,
+                        "stencil": false,
+                        "xrCompatible": false
+                      }
+                    }
+                  ],
+                  "gpu": true,
+                  "requests": [],
+                  "events": [],
+                  "errors": [],
+                  "app": "gpu",
+                  "diagnostics": {
+                    "mode": "webgl2",
+                    "ready": true,
+                    "contextLost": false,
+                    "restoreCount": 0,
+                    "error": null,
+                    "svgFallbackParts": [],
+                    "vendor": "WebKit",
+                    "renderer": "WebKit WebGL",
+                    "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                    "softwareHint": "SwiftShader",
+                    "hardwareStatus": "software-hint",
+                    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                    "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                    "unmaskedVendor": "Google Inc. (Google)",
+                    "maxTextureSize": 8192
+                  }
+                }
+              }
+            ],
+            "mesh": {
+              "tail": {
+                "texture": [
+                  454,
+                  216,
+                  443.5,
+                  576.5
+                ],
+                "mesh": [
+                  448,
+                  210,
+                  904,
+                  798.6666666666666
+                ]
+              },
+              "haunches": {
+                "texture": [
+                  67.5,
+                  557,
+                  593,
+                  225
+                ],
+                "mesh": [
+                  61.33333333333333,
+                  552,
+                  666.6666666666667,
+                  787.3333333333334
+                ]
+              },
+              "ears": {
+                "texture": [
+                  104,
+                  95,
+                  526,
+                  299.5
+                ],
+                "mesh": [
+                  98,
+                  88.66666666666667,
+                  636,
+                  400.6666666666667
+                ]
+              },
+              "body": {
+                "texture": [
+                  51.5,
+                  236.5,
+                  624.5,
+                  543.5
+                ],
+                "mesh": [
+                  44,
+                  228.66666666666666,
+                  684,
+                  788
+                ]
+              },
+              "chest-ruff": {
+                "texture": [
+                  99.5,
+                  539,
+                  522,
+                  246
+                ],
+                "mesh": [
+                  93.33333333333333,
+                  533.3333333333334,
+                  624,
+                  788
+                ]
+              },
+              "limbs": {
+                "texture": [
+                  185,
+                  665.5,
+                  358,
+                  141.5
+                ],
+                "mesh": [
+                  179.33333333333334,
+                  661.3333333333334,
+                  548.6666666666666,
+                  812.6666666666667
+                ]
+              },
+              "face": {
+                "texture": [
+                  123,
+                  492,
+                  482,
+                  120
+                ],
+                "mesh": [
+                  117.33333333333333,
+                  486,
+                  610.6666666666666,
+                  618
+                ]
+              },
+              "face-pout": {
+                "texture": [
+                  127.33333333333333,
+                  488,
+                  473.3333333333333,
+                  124
+                ],
+                "mesh": [
+                  122,
+                  482,
+                  606,
+                  618
+                ]
+              },
+              "eyes-open": {
+                "texture": [
+                  166,
+                  377.3333333333333,
+                  396,
+                  161.33333333333331
+                ],
+                "mesh": [
+                  162,
+                  370.6666666666667,
+                  566,
+                  543.3333333333334
+                ]
+              },
+              "eyes-pout": {
+                "texture": [
+                  174,
+                  387.3333333333333,
+                  379.3333333333333,
+                  140.66666666666666
+                ],
+                "mesh": [
+                  170.66666666666666,
+                  380.6666666666667,
+                  557.3333333333334,
+                  532
+                ]
+              },
+              "eyes-closed": {
+                "texture": [
+                  178,
+                  377.3333333333333,
+                  372,
+                  145.33333333333331
+                ],
+                "mesh": [
+                  174,
+                  370.6666666666667,
+                  554,
+                  526
+                ]
+              },
+              "ahoge": {
+                "texture": [
+                  271.5,
+                  133.5,
+                  180.5,
+                  130.5
+                ],
+                "mesh": [
+                  265.3333333333333,
+                  127.33333333333334,
+                  458,
+                  270
+                ]
+              },
+              "hair-wings": {
+                "texture": [
+                  17,
+                  190,
+                  672.5,
+                  372.5
+                ],
+                "mesh": [
+                  18.666666666666668,
+                  189.33333333333334,
+                  691.3333333333333,
+                  562.6666666666666
+                ]
+              },
+              "hair-locks": {
+                "texture": [
+                  170.5,
+                  233,
+                  388,
+                  169.5
+                ],
+                "mesh": [
+                  165.33333333333334,
+                  227.33333333333334,
+                  563.3333333333334,
+                  408
+                ]
+              }
+            },
+            "transparentPaddingOutsideMesh": [
+              "hair-wings"
+            ],
+            "httpRequests": 0,
+            "warnings": []
+          }
+        },
+        {
+          "name": "gpu-context-loss-restoration",
+          "ok": true,
+          "data": {
+            "before": {
+              "svg": false,
+              "canvas": true,
+              "canvasVisible": true,
+              "contexts": [
+                {
+                  "id": "gpuStage",
+                  "kind": "webgl2",
+                  "visible": true,
+                  "lost": false,
+                  "width": 780,
+                  "height": 1688,
+                  "vendor": "WebKit",
+                  "renderer": "WebKit WebGL",
+                  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                  "maxTextureSize": 8192,
+                  "unmaskedVendor": "Google Inc. (Google)",
+                  "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                  "attributes": {
+                    "alpha": true,
+                    "antialias": true,
+                    "depth": false,
+                    "desynchronized": false,
+                    "failIfMajorPerformanceCaveat": false,
+                    "powerPreference": "high-performance",
+                    "premultipliedAlpha": true,
+                    "preserveDrawingBuffer": false,
+                    "stencil": false,
+                    "xrCompatible": false
+                  }
+                }
+              ],
+              "gpu": true,
+              "requests": [],
+              "events": [],
+              "errors": [],
+              "app": "gpu",
+              "diagnostics": {
+                "mode": "webgl2",
+                "ready": true,
+                "contextLost": false,
+                "restoreCount": 0,
+                "error": null,
+                "svgFallbackParts": [],
+                "vendor": "WebKit",
+                "renderer": "WebKit WebGL",
+                "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                "softwareHint": "SwiftShader",
+                "hardwareStatus": "software-hint",
+                "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                "unmaskedVendor": "Google Inc. (Google)",
+                "maxTextureSize": 8192
+              }
+            },
+            "lost": {
+              "svg": true,
+              "canvas": true,
+              "canvasVisible": false,
+              "contexts": [
+                {
+                  "id": "gpuStage",
+                  "kind": "webgl2",
+                  "visible": false,
+                  "lost": true,
+                  "width": 0,
+                  "height": 0
+                }
+              ],
+              "gpu": false,
+              "requests": [],
+              "events": [
+                {
+                  "type": "webglcontextlost",
+                  "canceled": true,
+                  "trusted": true
+                }
+              ],
+              "errors": [],
+              "app": "svg",
+              "diagnostics": {
+                "mode": "webgl2",
+                "ready": false,
+                "contextLost": true,
+                "restoreCount": 0,
+                "error": null,
+                "svgFallbackParts": [],
+                "vendor": "WebKit",
+                "renderer": "WebKit WebGL",
+                "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                "softwareHint": "SwiftShader",
+                "hardwareStatus": "software-hint",
+                "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                "unmaskedVendor": "Google Inc. (Google)",
+                "maxTextureSize": 8192
+              }
+            },
+            "restored": {
+              "svg": false,
+              "canvas": true,
+              "canvasVisible": true,
+              "contexts": [
+                {
+                  "id": "gpuStage",
+                  "kind": "webgl2",
+                  "visible": true,
+                  "lost": false,
+                  "width": 780,
+                  "height": 1688,
+                  "vendor": "WebKit",
+                  "renderer": "WebKit WebGL",
+                  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                  "maxTextureSize": 8192,
+                  "unmaskedVendor": "Google Inc. (Google)",
+                  "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                  "attributes": {
+                    "alpha": true,
+                    "antialias": true,
+                    "depth": false,
+                    "desynchronized": false,
+                    "failIfMajorPerformanceCaveat": false,
+                    "powerPreference": "high-performance",
+                    "premultipliedAlpha": true,
+                    "preserveDrawingBuffer": false,
+                    "stencil": false,
+                    "xrCompatible": false
+                  }
+                }
+              ],
+              "gpu": true,
+              "requests": [],
+              "events": [
+                {
+                  "type": "webglcontextlost",
+                  "canceled": true,
+                  "trusted": true
+                },
+                {
+                  "type": "webglcontextrestored",
+                  "canceled": false,
+                  "trusted": true
+                }
+              ],
+              "errors": [],
+              "app": "gpu",
+              "diagnostics": {
+                "mode": "webgl2",
+                "ready": true,
+                "contextLost": false,
+                "restoreCount": 1,
+                "error": null,
+                "svgFallbackParts": [],
+                "vendor": "WebKit",
+                "renderer": "WebKit WebGL",
+                "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                "softwareHint": "SwiftShader",
+                "hardwareStatus": "software-hint",
+                "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                "unmaskedVendor": "Google Inc. (Google)",
+                "maxTextureSize": 8192
+              }
+            },
+            "httpRequests": 0,
+            "warnings": []
+          }
+        },
+        {
+          "name": "gpu-touch-head-and-tail",
+          "ok": true,
+          "data": {
+            "events": [
+              {
+                "type": "pointerdown",
+                "trusted": true,
+                "x": 375.0287035694699,
+                "y": 309.3137024332739,
+                "active": true,
+                "captured": true,
+                "part": "hair-locks"
+              },
+              {
+                "type": "pointermove",
+                "trusted": true,
+                "x": 410.27720479466086,
+                "y": 356.7041177923202,
+                "active": true,
+                "captured": true,
+                "part": "hair-locks"
+              },
+              {
+                "type": "pointerup",
+                "trusted": true,
+                "x": 410.27720479466086,
+                "y": 356.7041177923202,
+                "active": true,
+                "captured": true,
+                "part": "hair-locks"
+              },
+              {
+                "type": "pointerdown",
+                "trusted": true,
+                "x": 804.549410760704,
+                "y": 523.1642726978125,
+                "active": true,
+                "captured": true,
+                "part": "tail"
+              },
+              {
+                "type": "pointermove",
+                "trusted": true,
+                "x": 743.8239319985894,
+                "y": 568.028811123263,
+                "active": true,
+                "captured": true,
+                "part": "tail"
+              },
+              {
+                "type": "pointerup",
+                "trusted": true,
+                "x": 743.8239319985894,
+                "y": 568.028811123263,
+                "active": true,
+                "captured": true,
+                "part": "tail"
+              }
+            ],
+            "backend": {
+              "svg": false,
+              "canvas": true,
+              "canvasVisible": true,
+              "contexts": [
+                {
+                  "id": "gpuStage",
+                  "kind": "webgl2",
+                  "visible": true,
+                  "lost": false,
+                  "width": 780,
+                  "height": 1688,
+                  "vendor": "WebKit",
+                  "renderer": "WebKit WebGL",
+                  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                  "maxTextureSize": 8192,
+                  "unmaskedVendor": "Google Inc. (Google)",
+                  "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                  "attributes": {
+                    "alpha": true,
+                    "antialias": true,
+                    "depth": false,
+                    "desynchronized": false,
+                    "failIfMajorPerformanceCaveat": false,
+                    "powerPreference": "high-performance",
+                    "premultipliedAlpha": true,
+                    "preserveDrawingBuffer": false,
+                    "stencil": false,
+                    "xrCompatible": false
+                  }
+                }
+              ],
+              "gpu": true,
+              "requests": [],
+              "events": [],
+              "errors": [],
+              "app": "gpu",
+              "diagnostics": {
+                "mode": "webgl2",
+                "ready": true,
+                "contextLost": false,
+                "restoreCount": 0,
+                "error": null,
+                "svgFallbackParts": [],
+                "vendor": "WebKit",
+                "renderer": "WebKit WebGL",
+                "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+                "softwareHint": "SwiftShader",
+                "hardwareStatus": "software-hint",
+                "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+                "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+                "unmaskedVendor": "Google Inc. (Google)",
+                "maxTextureSize": 8192
+              }
+            },
+            "httpRequests": 0,
+            "warnings": []
+          }
+        },
+        {
+          "name": "explicit-svg-fallback",
+          "ok": true,
+          "data": {
+            "svg": true,
+            "canvas": true,
+            "canvasVisible": false,
+            "contexts": [],
+            "gpu": false,
+            "requests": [],
+            "events": [],
+            "errors": [],
+            "app": "svg",
+            "diagnostics": null,
+            "httpRequests": 0,
+            "warnings": []
+          }
+        },
+        {
+          "name": "probe-verify",
+          "ok": true,
+          "data": {
+            "gpu": {
+              "hud": "rAF 13 FPS · WebGL2 · 14 个软体部件 | VERIFY 身体按压 18.0px（全部最大 95.7px，含耳朵下压） · 松手 4s 残余 0.00px · 回弹轨迹(每帧) 73.3 → 60.5 → 50.1 → 37.3 → 27.8 → 16.2 → 5.8 → 0.4 → 0.0",
+              "frozen": true,
+              "zone": "none",
+              "mood": {
+                "eyes": 0,
+                "tailAmt": 0,
+                "pout": 0,
+                "poutFace": 0,
+                "poutBlink": 0
+              },
+              "preview": [
+                0,
+                0
+              ],
+              "visible": [
+                "shadow",
+                "tail",
+                "haunches",
+                "ears",
+                "body",
+                "chest-ruff",
+                "limbs",
+                "face",
+                "face-pout",
+                "eyes-open",
+                "eyes-pout",
+                "eyes-closed",
+                "ahoge",
+                "hair-wings",
+                "hair-locks"
+              ],
+              "mesh": {
+                "tail": {
+                  "points": 80,
+                  "max": 4.099037227506403e-13,
+                  "sumX": 54079.99999999999,
+                  "sumY": 40346.66666666664
+                },
+                "haunches": {
+                  "points": 55,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 20020,
+                  "sumY": 36831.66666666668
+                },
+                "ears": {
+                  "points": 84,
+                  "max": 0.0002504435534576842,
+                  "sumX": 30827.999998623327,
+                  "sumY": 20551.989076073354
+                },
+                "body": {
+                  "points": 143,
+                  "max": 4.099037227506403e-13,
+                  "sumX": 52052,
+                  "sumY": 72691.6666666666
+                },
+                "chest-ruff": {
+                  "points": 66,
+                  "max": 3.410605131648481e-13,
+                  "sumX": 23671.999999999996,
+                  "sumY": 43603.99999999997
+                },
+                "limbs": {
+                  "points": 50,
+                  "max": 2.8421709430404007e-13,
+                  "sumX": 18200.000000000004,
+                  "sumY": 36849.99999999997
+                },
+                "face": {
+                  "points": 80,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 29120,
+                  "sumY": 44159.99999999999
+                },
+                "face-pout": {
+                  "points": 75,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 27299.999999999996,
+                  "sumY": 41250
+                },
+                "eyes-open": {
+                  "points": 105,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 38220,
+                  "sumY": 47985.00000000003
+                },
+                "eyes-pout": {
+                  "points": 90,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 32760,
+                  "sumY": 41070.000000000015
+                },
+                "eyes-closed": {
+                  "points": 105,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 38220,
+                  "sumY": 47074.99999999997
+                },
+                "ahoge": {
+                  "points": 48,
+                  "max": 0.0005536865813866239,
+                  "sumX": 17359.98852244488,
+                  "sumY": 9535.994347067412
+                },
+                "hair-wings": {
+                  "points": 144,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 51120,
+                  "sumY": 54143.99999999999
+                },
+                "hair-locks": {
+                  "points": 66,
+                  "max": 2.0495186137532014e-13,
+                  "sumX": 24046,
+                  "sumY": 20966.000000000004
+                }
+              },
+              "httpRequests": 0,
+              "warnings": []
+            },
+            "svg": {
+              "hud": "rAF 1 FPS · 原生 SVG · 14 个软体部件 | VERIFY 身体按压 18.0px（全部最大 95.7px，含耳朵下压） · 松手 4s 残余 0.00px · 回弹轨迹(每帧) 73.3 → 60.5 → 50.1 → 37.3 → 27.8 → 16.2 → 5.8 → 0.4 → 0.0",
+              "frozen": true,
+              "zone": "none",
+              "mood": {
+                "eyes": 0,
+                "tailAmt": 0,
+                "pout": 0,
+                "poutFace": 0,
+                "poutBlink": 0
+              },
+              "preview": [
+                0,
+                0
+              ],
+              "visible": [
+                "shadow",
+                "tail",
+                "haunches",
+                "ears",
+                "body",
+                "chest-ruff",
+                "limbs",
+                "face",
+                "face-pout",
+                "eyes-open",
+                "eyes-pout",
+                "eyes-closed",
+                "ahoge",
+                "hair-wings",
+                "hair-locks"
+              ],
+              "mesh": {
+                "tail": {
+                  "points": 80,
+                  "max": 4.099037227506403e-13,
+                  "sumX": 54079.99999999999,
+                  "sumY": 40346.66666666664
+                },
+                "haunches": {
+                  "points": 55,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 20020,
+                  "sumY": 36831.66666666668
+                },
+                "ears": {
+                  "points": 84,
+                  "max": 0.0002504435534576842,
+                  "sumX": 30827.999998623327,
+                  "sumY": 20551.989076073354
+                },
+                "body": {
+                  "points": 143,
+                  "max": 4.099037227506403e-13,
+                  "sumX": 52052,
+                  "sumY": 72691.6666666666
+                },
+                "chest-ruff": {
+                  "points": 66,
+                  "max": 3.410605131648481e-13,
+                  "sumX": 23671.999999999996,
+                  "sumY": 43603.99999999997
+                },
+                "limbs": {
+                  "points": 50,
+                  "max": 2.8421709430404007e-13,
+                  "sumX": 18200.000000000004,
+                  "sumY": 36849.99999999997
+                },
+                "face": {
+                  "points": 80,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 29120,
+                  "sumY": 44159.99999999999
+                },
+                "face-pout": {
+                  "points": 75,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 27299.999999999996,
+                  "sumY": 41250
+                },
+                "eyes-open": {
+                  "points": 105,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 38220,
+                  "sumY": 47985.00000000003
+                },
+                "eyes-pout": {
+                  "points": 90,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 32760,
+                  "sumY": 41070.000000000015
+                },
+                "eyes-closed": {
+                  "points": 105,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 38220,
+                  "sumY": 47074.99999999997
+                },
+                "ahoge": {
+                  "points": 48,
+                  "max": 0.0005536865813866239,
+                  "sumX": 17359.98852244488,
+                  "sumY": 9535.994347067412
+                },
+                "hair-wings": {
+                  "points": 144,
+                  "max": 2.5421149729252077e-13,
+                  "sumX": 51120,
+                  "sumY": 54143.99999999999
+                },
+                "hair-locks": {
+                  "points": 66,
+                  "max": 2.0495186137532014e-13,
+                  "sumX": 24046,
+                  "sumY": 20966.000000000004
+                }
+              },
+              "httpRequests": 0,
+              "warnings": []
+            }
+          }
+        },
+        {
+          "name": "probe-tail",
+          "ok": true,
+          "data": {
+            "gpu": {
+              "hud": "rAF 12 FPS · WebGL2 · 14 个软体部件",
+              "frozen": true,
+              "zone": "none",
+              "mood": {
+                "eyes": 0,
+                "tailAmt": 0.9999996940976795,
+                "pout": 0,
+                "poutFace": 0,
+                "poutBlink": 0
+              },
+              "preview": [
+                0,
+                0
+              ],
+              "visible": [
+                "shadow",
+                "tail",
+                "haunches",
+                "ears",
+                "body",
+                "chest-ruff",
+                "limbs",
+                "face",
+                "face-pout",
+                "eyes-open",
+                "eyes-pout",
+                "eyes-closed",
+                "ahoge",
+                "hair-wings",
+                "hair-locks"
+              ],
+              "mesh": {
+                "tail": {
+                  "points": 80,
+                  "max": 483.0241430127176,
+                  "sumX": 40625.51836040273,
+                  "sumY": 42283.86868402386
+                },
+                "haunches": {
+                  "points": 55,
+                  "max": 24.47534401649709,
+                  "sumX": 20402.626105459596,
+                  "sumY": 36758.609217085635
+                },
+                "ears": {
+                  "points": 84,
+                  "max": 58.040217855151774,
+                  "sumX": 33538.7275945931,
+                  "sumY": 19920.655324070172
+                },
+                "body": {
+                  "points": 143,
+                  "max": 41.440083004723,
+                  "sumX": 54601.73813852017,
+                  "sumY": 72360.26310829126
+                },
+                "chest-ruff": {
+                  "points": 66,
+                  "max": 23.703123905013864,
+                  "sumX": 24153.180084809348,
+                  "sumY": 43504.34918147185
+                },
+                "limbs": {
+                  "points": 50,
+                  "max": 7.224312043694622,
+                  "sumX": 18273.25956022624,
+                  "sumY": 36833.86152193258
+                },
+                "face": {
+                  "points": 80,
+                  "max": 26.17807559748024,
+                  "sumX": 30343.148908046867,
+                  "sumY": 43950.50226763903
+                },
+                "face-pout": {
+                  "points": 75,
+                  "max": 26.214006410391715,
+                  "sumX": 28455.863075151323,
+                  "sumY": 41052.86788797083
+                },
+                "eyes-open": {
+                  "points": 105,
+                  "max": 31.001965667265164,
+                  "sumX": 40497.67416127545,
+                  "sumY": 47661.85503150528
+                },
+                "eyes-pout": {
+                  "points": 90,
+                  "max": 30.231669877375744,
+                  "sumX": 34716.66505766579,
+                  "sumY": 40792.216477627364
+                },
+                "eyes-closed": {
+                  "points": 105,
+                  "max": 30.677246899789118,
+                  "sumX": 40556.69776158871,
+                  "sumY": 46748.464047179674
+                },
+                "ahoge": {
+                  "points": 48,
+                  "max": 40.07212022248521,
+                  "sumX": 19105.604936942203,
+                  "sumY": 9370.481431157463
+                },
+                "hair-wings": {
+                  "points": 144,
+                  "max": 41.51480232839327,
+                  "sumX": 54924.652284069874,
+                  "sumY": 53636.68324488754
+                },
+                "hair-locks": {
+                  "points": 66,
+                  "max": 38.28646340217571,
+                  "sumX": 26038.297506228075,
+                  "sumY": 20751.28711089399
+                }
+              },
+              "httpRequests": 0,
+              "warnings": []
+            },
+            "svg": {
+              "hud": "rAF 5 FPS · 原生 SVG · 14 个软体部件",
+              "frozen": true,
+              "zone": "none",
+              "mood": {
+                "eyes": 0,
+                "tailAmt": 0.9999996940976795,
+                "pout": 0,
+                "poutFace": 0,
+                "poutBlink": 0
+              },
+              "preview": [
+                0,
+                0
+              ],
+              "visible": [
+                "shadow",
+                "tail",
+                "haunches",
+                "ears",
+                "body",
+                "chest-ruff",
+                "limbs",
+                "face",
+                "face-pout",
+                "eyes-open",
+                "eyes-pout",
+                "eyes-closed",
+                "ahoge",
+                "hair-wings",
+                "hair-locks"
+              ],
+              "mesh": {
+                "tail": {
+                  "points": 80,
+                  "max": 483.0241430127176,
+                  "sumX": 40625.51836040273,
+                  "sumY": 42283.86868402386
+                },
+                "haunches": {
+                  "points": 55,
+                  "max": 24.47534401649709,
+                  "sumX": 20402.626105459596,
+                  "sumY": 36758.609217085635
+                },
+                "ears": {
+                  "points": 84,
+                  "max": 58.040217855151774,
+                  "sumX": 33538.7275945931,
+                  "sumY": 19920.655324070172
+                },
+                "body": {
+                  "points": 143,
+                  "max": 41.440083004723,
+                  "sumX": 54601.73813852017,
+                  "sumY": 72360.26310829126
+                },
+                "chest-ruff": {
+                  "points": 66,
+                  "max": 23.703123905013864,
+                  "sumX": 24153.180084809348,
+                  "sumY": 43504.34918147185
+                },
+                "limbs": {
+                  "points": 50,
+                  "max": 7.224312043694622,
+                  "sumX": 18273.25956022624,
+                  "sumY": 36833.86152193258
+                },
+                "face": {
+                  "points": 80,
+                  "max": 26.17807559748024,
+                  "sumX": 30343.148908046867,
+                  "sumY": 43950.50226763903
+                },
+                "face-pout": {
+                  "points": 75,
+                  "max": 26.214006410391715,
+                  "sumX": 28455.863075151323,
+                  "sumY": 41052.86788797083
+                },
+                "eyes-open": {
+                  "points": 105,
+                  "max": 31.001965667265164,
+                  "sumX": 40497.67416127545,
+                  "sumY": 47661.85503150528
+                },
+                "eyes-pout": {
+                  "points": 90,
+                  "max": 30.231669877375744,
+                  "sumX": 34716.66505766579,
+                  "sumY": 40792.216477627364
+                },
+                "eyes-closed": {
+                  "points": 105,
+                  "max": 30.677246899789118,
+                  "sumX": 40556.69776158871,
+                  "sumY": 46748.464047179674
+                },
+                "ahoge": {
+                  "points": 48,
+                  "max": 40.07212022248521,
+                  "sumX": 19105.604936942203,
+                  "sumY": 9370.481431157463
+                },
+                "hair-wings": {
+                  "points": 144,
+                  "max": 41.51480232839327,
+                  "sumX": 54924.652284069874,
+                  "sumY": 53636.68324488754
+                },
+                "hair-locks": {
+                  "points": 66,
+                  "max": 38.28646340217571,
+                  "sumX": 26038.297506228075,
+                  "sumY": 20751.28711089399
+                }
+              },
+              "httpRequests": 0,
+              "warnings": []
+            }
+          }
+        },
+        {
+          "name": "unavailable-webgl-fallback",
+          "ok": true,
+          "data": {
+            "svg": true,
+            "canvas": true,
+            "canvasVisible": false,
+            "contexts": [],
+            "gpu": false,
+            "requests": [
+              {
+                "id": "gpuStage",
+                "kind": "webgl2",
+                "available": false
+              }
+            ],
+            "events": [],
+            "errors": [],
+            "app": "svg",
+            "diagnostics": null,
+            "httpRequests": 0,
+            "warnings": []
+          }
+        }
+      ]
+    }
+  ],
+  "priorEvidence": {
+    "physicsAndProbes": "/tmp/mera-gpu-lead-probes/report.json",
+    "onlyHideAndPadding": "/tmp/mera-gpu-lead-verify/report.json",
+    "softwarePerformance": "lab/performance-gpu-prototype.json",
+    "failureInjection": "/tmp/mpet-gpu-errors.g8hXFp/failure-stub.mjs",
+    "restorationPixelLog": "/tmp/mpet-gpu-errors.g8hXFp/recovery-smoke.log"
+  }
+}
