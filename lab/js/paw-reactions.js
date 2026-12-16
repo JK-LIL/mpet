@@ -1,9 +1,10 @@
 /** One captured paw gesture. Positions are world units, cx/cy are client CSS px, dt is seconds. */
-export const PAW_PULL_LIMITS = Object.freeze({css: 30, world: 36, hold: 0.07, sudden: 1.45});
+export const PAW_PULL_LIMITS = Object.freeze({css: 64, world: 100, hold: 0.18});
 const CENTER = 364;
 const ROOT_Y = 710;
 const TOE_Y = 785;
 const MAX_STRETCH = 86;
+const REGRAB_STRETCH = 94;
 const TAU = 2 * Math.PI;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const unit = n => clamp(n, 0, 1);
@@ -57,6 +58,7 @@ export class PawReaction {
     this._dx = this._dy = this._distanceCss = this._distanceWorld = 0;
     this._stretchX = this._stretchY = this._vx = this._vy = 0;
     this._baseX = this._baseY = 0;
+    this._regrab = this._pose = null;
     this._wave = this._wobble = 0;
     this._axisX = 0;
     this._axisY = 1;
@@ -69,9 +71,12 @@ export class PawReaction {
   begin({x, y, cx, cy, side, worldPerCss} = {}) {
     if (this.active || !Number.isFinite(x) || !Number.isFinite(y) || (side !== 'left' && side !== 'right')) return false;
     if (side === this.side) {
-      // A regrab starts a new gesture at the current toe, not at its rest pose.
-      this._baseX = this._stretchX;
-      this._baseY = this._stretchY;
+      // Catch the drawn pose rather than an invisible, area-limited spring overshoot.
+      const pose = this._pose;
+      this._baseX = this._stretchX = pose?.x ?? 0;
+      this._baseY = this._stretchY = pose?.y ?? 0;
+      this._vx = this._vy = 0;
+      this._regrab = pose ? {...pose, offsets: this._applied.slice(), weight: 1} : null;
       this._beyond = this._motion = this._rebound = 0;
       this._latched = false;
       this._dx = this._dy = this._distanceCss = this._distanceWorld = 0;
@@ -111,7 +116,6 @@ export class PawReaction {
     if (this._onPaw && step >= 0.45) this._motion = 0.20;
     const strength = this._strength();
     if (strength < 1) this._beyond = 0;
-    if (strength >= PAW_PULL_LIMITS.sudden) this._latch();
     return true;
   }
 
@@ -122,9 +126,7 @@ export class PawReaction {
   _latch() {
     if (this._latched) return;
     this._latched = true;
-    this.phase = 'pull';
     this._angerHold = 0.46;
-    this.anger = Math.max(this.anger, 0.64);
   }
 
   release() {
@@ -138,30 +140,41 @@ export class PawReaction {
   update(dt, {onPaw} = {}) {
     if (!Number.isFinite(dt) || dt <= 0 || !this.side) return;
     dt = Math.min(dt, 0.25);
-    let wantEnjoy = 0, wantShy = 0, wantPull = 0, wantAnger = 0;
+    let wantEnjoy = 0, wantShy = 0, wantPull = 0, wantAnger = 0, angerDt = dt;
     const strength = this._strength();
     if (this.active) {
       if (typeof onPaw === 'boolean') this._onPaw = onPaw;
-      this._held += dt;
       this._motion = Math.max(0, this._motion - dt);
       this._beyond = strength >= 1 ? this._beyond + dt : 0;
-      if (this._beyond >= PAW_PULL_LIMITS.hold) this._latch();
-      if (this._latched) {
-        wantPull = unit((strength - 0.24) / 1.34);
-        wantAnger = 0.86 + 0.14 * wantPull;
-        this.phase = 'pull';
-      } else if (this._onPaw && strength < 1) {
-        wantEnjoy = this._motion > 0 ? 0.92 : 0.58;
-        wantShy = this._motion > 0 ? 0.85 : 0.55;
-        this.phase = 'pet';
-      } else this.phase = 'held';
-      const dead = this._latched ? 9 : 15;
-      const travel = Math.min(MAX_STRETCH, Math.max(0, this._distanceWorld - dead) * (this._latched ? 0.82 : 0.34));
+      if (!this._latched && this._beyond >= PAW_PULL_LIMITS.hold) {
+        this._latch();
+        angerDt = this._beyond - PAW_PULL_LIMITS.hold;
+      }
+      if (this._latched) wantAnger = 0.86 + 0.14 * smooth((strength - 1) / 0.55);
+      else if (this._angerHold > 0) {
+        wantAnger = this.anger;
+        this._angerHold = Math.max(0, this._angerHold - dt);
+      }
+      const regrab = this._regrab;
+      // The moving paw can cross the held touch point; contact must not drive the spring target.
+      const dead = regrab ? 0.35 : 5;
+      const travel = Math.max(0, this._distanceWorld - dead) * (regrab ? 0.95 : 0.88);
       const ratio = this._distanceWorld > 0 ? travel / this._distanceWorld : 0;
+      wantPull = unit(travel / 72);
+      this.phase = travel > 2 ? 'pull' : this._onPaw ? 'pet' : 'held';
+      if (!this._latched && this._onPaw) {
+        const pet = 1 - smooth((wantPull - 0.25) / 0.45);
+        wantEnjoy = pet * (this._motion > 0 ? 0.92 : 0.58);
+        wantShy = pet * (this._motion > 0 ? 0.85 : 0.55);
+      }
       const towardCenter = this.side === 'left' ? 1 : -1;
-      const targetX = towardCenter * clamp(towardCenter * (this._baseX + this._dx * ratio), -MAX_STRETCH, 34);
-      const targetY = clamp(this._baseY + this._dy * ratio, -64, MAX_STRETCH);
-      const rate = this._latched ? 26 : 34;
+      const cap = regrab ? REGRAB_STRETCH : MAX_STRETCH;
+      let targetX = towardCenter * clamp(towardCenter * (this._baseX + this._dx * ratio), -cap, regrab ? 40 : 34);
+      let targetY = clamp(this._baseY + this._dy * ratio, regrab ? -70 : -64, cap);
+      const limit = Math.min(1, cap / Math.max(1e-6, Math.hypot(targetX, targetY)));
+      targetX *= limit;
+      targetY *= limit;
+      const rate = regrab ? 58 : 28;
       const decay = Math.exp(-rate * dt);
       const follow = (position, velocity, target) => {
         const a = position - target, b = velocity + rate * a;
@@ -171,7 +184,7 @@ export class PawReaction {
       [this._stretchX, this._vx] = follow(this._stretchX, this._vx, targetX);
       [this._stretchY, this._vy] = follow(this._stretchY, this._vy, targetY);
       const amount = Math.hypot(this._stretchX, this._stretchY);
-      if (amount > 1) {
+      if (amount > 1 && !regrab) {
         this._axisX = this._stretchX / amount;
         this._axisY = this._stretchY / amount;
       }
@@ -187,6 +200,7 @@ export class PawReaction {
       };
       [this._stretchX, this._vx] = step(this._stretchX, this._vx);
       [this._stretchY, this._vy] = step(this._stretchY, this._vy);
+      if (this._regrab) this._regrab.weight *= Math.exp(-18 * dt);
       if (this._angerHold > 0) {
         wantAnger = this.anger;
         this._angerHold = Math.max(0, this._angerHold - dt);
@@ -196,7 +210,7 @@ export class PawReaction {
     this.pull = snapZero(ease(this.pull, wantPull, this.active ? 20 : 10, dt), wantPull);
     this.enjoy = snapZero(ease(this.enjoy, wantEnjoy, wantEnjoy > this.enjoy ? 9 : this._latched && this.active ? 21 : 10, dt), wantEnjoy);
     this.shy = snapZero(ease(this.shy, wantShy, wantShy > this.shy ? 6 : this._latched && this.active ? 17 : 7, dt), wantShy);
-    this.anger = snapZero(ease(this.anger, wantAnger, wantAnger > this.anger ? 23 : 5.5, dt), wantAnger);
+    this.anger = snapZero(ease(this.anger, wantAnger, wantAnger > this.anger ? 23 : 5.5, angerDt), wantAnger);
     this._wave = (this._wave + dt * TAU * (this.active ? 2.35 : 4.2)) % TAU;
     const reboundWag = this.active ? 0 : Math.min(7.3, 0.085 * Math.hypot(this._stretchX, this._stretchY));
     this._wobble = ease(this._wobble, reboundWag, 20, dt);
@@ -223,18 +237,22 @@ export class PawReaction {
   apply(mesh, _dt) {
     this.clear();
     this._tipSigned = this._rootOffset = this._maxOffset = 0;
+    this._pose = null;
     if (!mesh?.parts?.length || !this.side) return;
     const side = this.side === 'left' ? -1 : 1;
     const limbX = CENTER + side * 93.8;
     const halfCell = (mesh.dx || 0) * 0.5;
     const rootY = mesh.dy > 0 ? clamp(mesh.by + Math.ceil((ROOT_Y - mesh.by) / mesh.dy - 1e-9) * mesh.dy, ROOT_Y, 740) : ROOT_Y;
     const amplitude = Math.hypot(this._stretchX, this._stretchY);
-    const cap = Math.min(1, MAX_STRETCH / Math.max(1e-6, amplitude));
+    const regrab = this._regrab?.mesh === mesh ? this._regrab : null;
+    const cap = Math.min(1, (regrab ? REGRAB_STRETCH : MAX_STRETCH) / Math.max(1e-6, amplitude));
+    const stretchX = cap * this._stretchX, stretchY = cap * this._stretchY;
     const squeeze = 0.19 * unit(amplitude / 70);
+    const baseSqueeze = regrab ? 0.19 * unit(Math.hypot(regrab.x, regrab.y) / 70) : 0;
     const curl = 7 * this.enjoy * (1 - this.pull);
     const wag = Math.sin(this._wave) * (3.8 * this.enjoy * (1 - this.pull) + this._wobble);
     const acrossX = -this._axisY, acrossY = this._axisX;
-    if (amplitude < 0.005 && Math.abs(curl) < 0.005 && Math.abs(wag) < 0.005) return;
+    if (amplitude < 0.005 && Math.abs(curl) < 0.005 && Math.abs(wag) < 0.005 && !(regrab?.weight > 1e-4)) return;
     if (this._applied?.length !== mesh.parts.length * 2) this._applied = new Float64Array(mesh.parts.length * 2);
     const offsets = this._applied;
     offsets.fill(0);
@@ -246,11 +264,19 @@ export class PawReaction {
       const w = paw * depth;
       const localX = ox - limbX;
       const cross = (localX * acrossX + (oy - 755) * acrossY) * squeeze * depth;
-      offsets[2 * i] = w * (cap * this._stretchX + acrossX * (wag - cross) - localX * curl * 0.006);
-      offsets[2 * i + 1] = w * (cap * this._stretchY + acrossY * (wag - cross) - curl);
+      offsets[2 * i] = w * (stretchX + acrossX * (wag - cross) - localX * curl * 0.006);
+      offsets[2 * i + 1] = w * (stretchY + acrossY * (wag - cross) - curl);
+      if (regrab?.weight > 0) {
+        // Keep the captured contour while applying the new stretch. Fade this
+        // residual shape on release, independently of the stretch spring.
+        const baseCross = (localX * acrossX + (oy - 755) * acrossY) * baseSqueeze * depth;
+        offsets[2 * i] += regrab.weight * (regrab.offsets[2 * i] - w * (regrab.x + acrossX * (wag - baseCross) - localX * curl * 0.006));
+        offsets[2 * i + 1] += regrab.weight * (regrab.offsets[2 * i + 1] - w * (regrab.y + acrossY * (wag - baseCross) - curl));
+      }
     }
     const limit = orientationLimit(mesh, offsets);
     this._mesh = mesh;
+    this._pose = {mesh, x: stretchX * limit, y: stretchY * limit};
     let tipWeight = Infinity;
     for (let i = 0; i < mesh.parts.length; i++) {
       const x = offsets[2 * i] *= limit, y = offsets[2 * i + 1] *= limit;

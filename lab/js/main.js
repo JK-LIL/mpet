@@ -107,6 +107,7 @@ const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H, availW: W};
 
 function fitCamera() {
   if (!scene) return;
+  clearPawDrawFrames();
   if (pawSide) endContact(true);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   // 舞台 SVG 可能由渲染器做 CSS 合成，输入坐标基准取无变换容器。
@@ -182,11 +183,19 @@ const tailDodge = new TailDodge();
 const tailRub = new TailRub();
 const pawReaction = new PawReaction();
 const PAW_SPLIT_X = 364;
+const PAW_REGRAB_MAX_AGE_MS = 100;
+const PAW_REGRAB_RADIUS_CSS = 6;
+const PAW_REGRAB_DIRECTIONS = [[1, 0], [0, 1], [-1, 0], [0, -1],
+  [Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, -Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
+// 最近两张已提交给渲染器的脚姿态；不保留任何会继续被物理修改的质点引用。
+const pawDrawFrames = [{time: -Infinity}, {time: -Infinity}];
+let nextPawDrawFrame = 0;
 let tailItem = null;
 let pawItem = null;
 let pawHitBounds = null;
 let pawSide = null; // 按下时锁定的原稿侧；不随指针越过中线而改变
 let pawContact = false;
+let pawStartSource = null;
 let poutHold = 0;
 
 function bindInteractionItems() {
@@ -439,22 +448,26 @@ function partAlphaAt(part, x, y) {
 const EXPRESSION_PARTS = new Set(['face', 'face-pout', 'eyes-open', 'eyes-pout', 'eyes-closed']);
 
 /** 回查网格三角形；返回原稿 X，既能检测透明度，也能锁定变形前的左右脚。 */
-function warpedRestX(it, x, y, paw = false) {
+function warpedRestX(it, x, y, paw = false, positions = null) {
   const {parts, triangles} = it.mesh;
   for (const {a, b, c} of triangles) {
     const p = parts[a];
     const q = parts[b];
     const r = parts[c];
-    if (x < Math.min(p.x, q.x, r.x) || x > Math.max(p.x, q.x, r.x) ||
-        y < Math.min(p.y, q.y, r.y) || y > Math.max(p.y, q.y, r.y)) continue;
-    const ux = q.x - p.x;
-    const uy = q.y - p.y;
-    const vx = r.x - p.x;
-    const vy = r.y - p.y;
+    const px = positions ? positions[a * 2] : p.x;
+    const py = positions ? positions[a * 2 + 1] : p.y;
+    const qx = positions ? positions[b * 2] : q.x;
+    const qy = positions ? positions[b * 2 + 1] : q.y;
+    const rx0 = positions ? positions[c * 2] : r.x;
+    const ry0 = positions ? positions[c * 2 + 1] : r.y;
+    if (x < Math.min(px, qx, rx0) || x > Math.max(px, qx, rx0) ||
+        y < Math.min(py, qy, ry0) || y > Math.max(py, qy, ry0)) continue;
+    const ux = qx - px, uy = qy - py;
+    const vx = rx0 - px, vy = ry0 - py;
     const det = ux * vy - uy * vx;
     if (Math.abs(det) < 1e-6) continue;
-    const s = ((x - p.x) * vy - (y - p.y) * vx) / det;
-    const t = (ux * (y - p.y) - uy * (x - p.x)) / det;
+    const s = ((x - px) * vy - (y - py) * vx) / det;
+    const t = (ux * (y - py) - uy * (x - px)) / det;
     if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
     const rx = p.ox + s * (q.ox - p.ox) + t * (r.ox - p.ox);
     const ry = p.oy + s * (q.oy - p.oy) + t * (r.oy - p.oy);
@@ -612,6 +625,69 @@ function pawSideAt(x, y) {
   const hit = {};
   hitTestAt(x, y, false, hit);
   return hit.side ?? null;
+}
+
+function clearPawDrawFrames() {
+  for (const frame of pawDrawFrames) frame.time = -Infinity;
+}
+
+function rememberPawDraw(now, pivot) {
+  if (DEBUG.static || !pawItem || !isVisible(pawItem) || !pawReaction.side || pawReaction.phase === 'idle') {
+    clearPawDrawFrames();
+    return;
+  }
+  const {parts} = pawItem.mesh;
+  const frame = pawDrawFrames[nextPawDrawFrame];
+  nextPawDrawFrame ^= 1;
+  if (frame.positions?.length !== parts.length * 2) frame.positions = new Float64Array(parts.length * 2);
+  for (let i = 0; i < parts.length; i++) {
+    frame.positions[i * 2] = parts[i].x;
+    frame.positions[i * 2 + 1] = parts[i].y;
+  }
+  frame.time = now;
+  frame.mesh = pawItem.mesh;
+  frame.side = pawReaction.side;
+  frame.scale = breathScale;
+  frame.px = pivot.x;
+  frame.py = pivot.y;
+  Object.assign(frame, pawHitBounds);
+}
+
+/** 只供按下重抓。当前命中永远优先，移动和抚摸不读旧轮廓。 */
+function pawDownHit(x, y, now) {
+  const hit = {};
+  const current = hitTestAt(x, y, false, hit);
+  if (hit.side) return {side: hit.side, source: 'current'};
+  if (current || DEBUG.static || !pawItem || !isVisible(pawItem) || pawReaction.phase !== 'rebound') return null;
+  // 爪专用查询可能在 limbs 提前退出；容错前还须查下面的身体和尾巴。
+  if (hitTestAt(x, y)) return null;
+  const side = pawReaction.side;
+  if (!side) return null;
+  for (const frame of [pawDrawFrames[nextPawDrawFrame ^ 1], pawDrawFrames[nextPawDrawFrame]]) {
+    if (frame.mesh !== pawItem.mesh || frame.side !== side || now < frame.time || now - frame.time > PAW_REGRAB_MAX_AGE_MS) continue;
+    const scale = breathScale / frame.scale;
+    const fx = frame.px + (x - frame.px) * scale;
+    const fy = frame.py + (y - frame.py) * scale;
+    if (fx < frame.minX || fx > frame.maxX || fy < frame.minY || fy > frame.maxY) continue;
+    const rx = warpedRestX(pawItem, fx, fy, true, frame.positions);
+    if (rx !== null && (rx < PAW_SPLIT_X ? 'left' : 'right') === side) return {side, source: 'recent-frame'};
+  }
+  // 只补当前脚掌轮廓旁很窄的一圈。不能把脚影、根部或双脚中缝变成热区。
+  const radius = PAW_REGRAB_RADIUS_CSS * pawWorldPerCss();
+  if ((side === 'left' ? x >= PAW_SPLIT_X - radius : x <= PAW_SPLIT_X + radius) ||
+      (pawHitBounds && (x < pawHitBounds.minX - radius || x > pawHitBounds.maxX + radius ||
+        y < pawHitBounds.minY - radius || y > pawHitBounds.maxY + radius)) ||
+      warpedRestX(pawItem, x, y) !== null) return null;
+  let inner = false, outer = false;
+  for (const [dx, dy] of PAW_REGRAB_DIRECTIONS) {
+    for (const distance of [radius / 2, radius]) {
+      const near = pawSideAt(x + dx * distance, y + dy * distance);
+      if (near && near !== side) return null;
+      if (near && distance < radius) inner = true;
+      if (near && distance === radius) outer = true;
+    }
+  }
+  return inner && outer ? {side, source: 'near-current'} : null;
 }
 
 function updatePointerZone() {
@@ -810,10 +886,12 @@ function pawWorldPerCss() {
 function beginContact(w, cx, cy, time) {
   newContact = true;
   tailRub.reset();
-  pawSide = pawSideAt(w.x, w.y);
-  pawContact = !!pawSide;
-  if (pawSide) pawReaction.begin({x: w.x, y: w.y, cx, cy, side: pawSide, worldPerCss: pawWorldPerCss()});
-  else sampleTailRub(cx, cy, time, tailContactAt(w.x, w.y));
+  const hit = pawDownHit(w.x, w.y, performance.now());
+  const started = hit && pawReaction.begin({x: w.x, y: w.y, cx, cy, side: hit.side, worldPerCss: pawWorldPerCss()});
+  pawSide = started ? hit.side : null;
+  pawStartSource = started ? hit.source : null;
+  pawContact = pawStartSource === 'current';
+  if (!pawSide) sampleTailRub(cx, cy, time, tailContactAt(w.x, w.y));
   pointer.x = pointer.px = w.x;
   pointer.y = pointer.py = w.y;
   pointer.active = true;
@@ -888,6 +966,7 @@ function endContact(cancel = false) {
   tailRub.reset();
   if (cancel) {
     pawReaction.reset();
+    clearPawDrawFrames();
     cachePawHitBounds();
     pointer.press = pointer.vx = pointer.vy = pointer.cssSpeed = 0;
     mood.speed = mood.cssSpeed = 0;
@@ -896,6 +975,7 @@ function endContact(cancel = false) {
   }
   pawSide = null;
   pawContact = false;
+  pawStartSource = null;
   newContact = false;
   pointer.active = false;
   pointer.dragging = false;
@@ -1139,11 +1219,11 @@ function renderMood() {
 /** 同一组闭眼线稿接管眨眼和享受闭眼，两个睁眼图层只会显示一个。 */
 function pawSnapshot() {
   const diagnostics = Object.freeze({...pawReaction.diagnostics});
-  const {eyes, poutFace, poutEyes, poutBlink, pawBlush = 0, pawClosure = 0, pawAnger = 0} = renderMood();
+  const {eyes, poutFace, poutEyes, poutBlink, pawBlush = 0, pawClosure = 0, pawAnger = 0, pawShyMarks = 0} = renderMood();
   return Object.freeze({
-    ...diagnostics, capturedSide: pawSide, inContact: pawContact, diagnostics,
+    ...diagnostics, capturedSide: pawSide, inContact: pawContact, startSource: pawStartSource, diagnostics,
     thresholds: PAW_PULL_LIMITS,
-    expression: Object.freeze({eyes, poutFace, poutEyes, poutBlink, pawBlush, pawClosure, pawAnger}),
+    expression: Object.freeze({eyes, poutFace, poutEyes, poutBlink, pawBlush, pawClosure, pawAnger, pawShyMarks}),
   });
 }
 
@@ -1429,6 +1509,7 @@ function render(now = performance.now()) {
   }
   setActiveRenderer(drawnByGPU ? 'gpu' : 'svg');
   if (!drawnByGPU) svgRenderer.render(args);
+  rememberPawDraw(performance.now(), pv);
   updateOverlay(pv);
   updateMs = performance.now() - t0;
 }
@@ -1698,6 +1779,7 @@ function buildLayerPanel() {
         if (pawSide) endContact(true);
         else {
           pawReaction.reset();
+          clearPawDrawFrames();
           cachePawHitBounds();
         }
       }
@@ -2005,7 +2087,7 @@ function runPawProbe(mode, steps, dt) {
   for (let i = 1; i <= steps; i++) {
     const t = Math.min(1, i / 9);
     const dx = mode === 'paw-pet' ? Math.min(12, 12 * scale) * Math.sin(i * 0.26) : outward * Math.max(34, 30 * scale) * t;
-    const dy = mode === 'paw-pet' ? Math.min(5, 5 * scale) * Math.sin(i * 0.18) : Math.max(126, 54 * scale) * t;
+    const dy = mode === 'paw-pet' ? Math.min(5, 5 * scale) * Math.sin(i * 0.18) : Math.max(126, 87 * scale) * t;
     const w = {x: x + dx, y: y + dy};
     movePaw(w, w.x / scale, w.y / scale);
     pointer.x = w.x;

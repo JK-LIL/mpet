@@ -1,0 +1,136 @@
+{
+  "status": "passedWithCoverageLimit",
+  "summary": "最终候选的调优增量、固定相位重抓与离线启动均通过。前序候选结果不计作最终 SHA 的通过项；软件 WebGL2 的有效旧帧重抓仍未覆盖。",
+  "finalCandidate": {
+    "sha256": "712080bde001eb80b804ad97d4c8190a3fbc43e2f73e97810ae69fc06b4aff5c",
+    "bytes": 1202057,
+    "change": "机械拉伸的目标不再受当前趾部命中切换影响，修复同一指针静持时的自激抖动。",
+    "delta": {
+      "status": "passed",
+      "pass": 24,
+      "fail": 0,
+      "rawReport": "/tmp/mera-paw-712080bd-delta/report.json",
+      "scope": "SVG/WebGL2 可信距离梯度、静持 30 CSS、短暂越界回撤、羞态，以及活动中 WebGL2 恢复；不是重跑前序全套。",
+      "environment": "Chromium 153.0.8010.12 移动触摸模拟，390×844 CSS px、DPR 2、file://；WebGL2 为 ANGLE/SwiftShader 软件通道。",
+      "stationary30Css": {
+        "svg": {"frames": 32, "windowMs": 516.6, "toeYRangeWorld": 0.00000648},
+        "webgl2": {"frames": 7, "windowMs": 533.3, "toeYRangeWorld": 2.19e-10},
+        "method": "同一可信触点保持捕获，600 ms 过渡后连续真实 rAF 观察至少半秒，实际网格趾点 Y 极差须小于 1 世界单位。"
+      },
+      "activeRestore": {
+        "sameCanvas": true, "sameScene": true, "sameMesh": true,
+        "generationCount": [1, 1], "restoreCount": [0, 1],
+        "fallbackStableFrames": 10, "fallbackStableWindowMs": 150, "fallbackTipYRangeWorld": 1.865,
+        "fallbackTipYWorld": 51.499, "restoredTipYWorld": 51.476, "poseDeltaWorld": 0.0224,
+        "method": "上下文失去后确认 SVG 保持原脚捕获，可信回撤至 30 CSS 并等待实时网格稳定，再恢复同一 WebGL2 画布，姿态差不超过 2 世界单位。"
+      },
+      "distance": {
+        "cssPx": [0, 20, 30, 40, 50, 87],
+        "angerBothBackends": [0, 0, 0, 0, 0, 0.9593],
+        "svgTipSignedWorld": [-3.54, 32.42, 51.47, 69.93, 76.06, 76.06],
+        "webgl2TipSignedWorld": [-3.59, 32.40, 51.47, 69.93, 76.06, 76.06],
+        "briefRetreat": "两后端短暂越界到 87 CSS 再退回 50 CSS 均保有软拉伸且怒值为 0。"
+      },
+      "shyPet": {
+        "svg": {"eyes": 1, "pawBlush": 0.7514, "pawShyMarks": 1, "anger": 0, "renderedOpacity": 0.751, "warmMarksPresent": true},
+        "webgl2": {"eyes": 0.9919, "pawBlush": 0.6799, "pawShyMarks": 1, "anger": 0},
+        "screenshots": "/tmp/mera-paw-712080bd-delta/tuning-{svg,gpu}-shy-pet.png"
+      }
+    },
+    "regrab": {
+      "status": "passed",
+      "rawReport": "/tmp/mera-paw-712080bd-regrab/report.json",
+      "pass": 14,
+      "fail": 0,
+      "breakdown": {"bundleAndBoot": 3, "svgCurrentFixedPhase": 4, "svgRecentFrame": 2, "svgExpiredRejection": 1, "webgl2CurrentFixedPhase": 4},
+      "currentFixedPhase": "两后端均覆盖回弹初始正向、负向和再转正三个相位，用真实可信重新按下和 27 CSS px 反向拖动确认捕获与实际趾网格响应；相位由固定步控制，不是硬件屏幕刷新测量。",
+      "svgRecentFrames": {"handlerAgeMsLeftRight": [40.3, 39.7], "captureSource": "recent-frame", "toeYDeltaWorldLeftRight": [-37.33, -37.33]},
+      "svgExpiredFrame": {"handlerAgeMs": 157.3, "pawCaptured": false}
+    },
+    "startupRegression": {
+      "status": "passed",
+      "rawReport": "/tmp/mera-paw-712080bd-startup/report.json",
+      "pass": 6,
+      "fail": 0,
+      "cases": ["bundle", "generate", "auto", "svg", "skip", "failure"],
+      "progress": "632/632",
+      "generationMs": 21641.6,
+      "overlayMs": 23743.7,
+      "httpRequests": 0,
+      "pngRequests": 0,
+      "restore": {"sameCanvas": true, "sameImages": true, "generationCount": [1, 1], "svgDecodes": 631, "pngDecodes": 0},
+      "environment": "软件容器耗时，不代表手机加载时间。"
+    },
+    "nodeChecks": {
+      "qaChecker": {"pass": 21, "fail": 0, "unitCases": 20, "bundleCases": 1, "rawReport": "/tmp/mera-paw-712080bd-unit/report.json"},
+      "leadModuleAndMain": {"pass": 18, "fail": 0, "source": "Lead 对最终候选源码的独立复跑"},
+      "counting": "两种测试体系覆盖可能重叠，分别报告，不相加。"
+    },
+    "coverageLimit": "最终候选已验证两后端固定相位的当前趾点重抓，以及 SVG 有效旧帧捕获和过期拒绝。软件 WebGL2 有效 100 ms 窗内的历史趾点命中仍未覆盖，不计作通过。"
+  },
+  "precedingCandidate": {
+    "sha256": "dfa0588d0976921158e9fe29ff197c06dd5d3916599ea9ec1b3ec7d57470a6d2",
+    "bytes": 1201977,
+    "rawFocusedReport": "/tmp/mera-paw-dfa0588d.eIaXvPzz/report.json",
+    "rawFilteredReport": "/tmp/mera-paw-dfa0588d-verify.UKNxZ3la/report.json",
+    "method": "同 SHA 按用例名取最新有效观测；两个原始报告均非全 PASS。无头 Chromium 153.0.8010.12，file://，390×844 CSS px，DPR 2，单浏览器串行；WebGL2 是 ANGLE/SwiftShader 软件通道，未测实体手机或呈现帧率。",
+    "outcomes": {
+      "pureNode": "20/20，涵盖双门槛、延时、跨线不累计、真实网格回弹、一致表情解析",
+      "offlinePackage": "1/1，低于 2 MiB，无内嵌 PNG，各专项无 HTTP 请求",
+      "svgFocused": "17 条原始通过；额外 1 条自然旧点实际命中 body，符合当前层优先拒绝，不计为回弹旧点命中通过",
+      "webgl2Focused": "14 条有效通过；另 2 条在 handler 到达时已超时，验证过期拒绝，但未覆盖 GPU 100ms 内旧帧命中",
+      "classic": "SVG 9/9；WebGL2 6/7。45 CSS 回退仍机械饱和，未满足早期退形断言；另一次回退至 30 CSS 后复测发现真实静持抖动。"
+    },
+    "activeRestoreFollowup": {
+      "rawReport": "/tmp/mera-paw-dfa0588d-restore-lead/report.json",
+      "result": "同一 canvas、场景、网格和生成计数检查通过；形变一致性断言失败。",
+      "stationary30Css": {"windowMs": 509, "tipMinWorld": 35.23, "tipMaxWorld": 48.82},
+      "diagnosis": "固定输入且持续捕获，脚尖形变仍随 inContact 切换震荡。旧断言在回缩首次越过 5 世界单位时即保存回退样本，尚未等待稳定；原报告未单独保存恢复前后的直接快照，不能判定 GPU 恢复了旧网格。"
+    },
+    "tuning": {
+      "distanceCssPx": [0, 20, 30, 40, 50, 87],
+      "svgAnger": [0, 0, 0, 0, 0, 0.9603],
+      "webgl2Anger": [0, 0, 0, 0, 0, 0.9603],
+      "svgTipSignedWorld": [-3.56, 22.17, 45.93, 68.82, 76.06, 76.06],
+      "webgl2TipSignedWorld": [-3.59, 20.57, 49.73, 69.46, 76.06, 76.06],
+      "retreat": "两后端真实短促 87 CSS 再退到 50 CSS，未瞬间发怒，仍拉伸；用产品收到并处理移动后的 CSS 距离作为推进下一批 1/60s 步的闸门。首轮 GPU 误在 CDP ACK（尚未处理）后推进，不是产品误怒。",
+      "expression": "同尺寸真实轻抚冻结截图：SVG eyes=1、blush≈.751（旧 .408），WebGL2 eyes≈.985、blush≈.673（旧 .402）；两后端 pawShyMarks=1、anger=0。原位静按偏轻，87 CSS 后怒红 .96、羞纹归零。",
+      "screenshots": "/tmp/mera-paw-dfa0588d-verify.UKNxZ3la/tuning-{svg,gpu}-{shy-pet,distance-0,distance-30,distance-87}.png"
+    },
+    "regrab": {
+      "current": "SVG 和 GPU 在固定渲染相位的当前趾点重抓通过：可信新 pointerdown 和 27 CSS 拖动，实际双侧网格沿指令移动；未注入产品指针或修改命中。SVG 另有自然 rAF 刚松重抓通过（59.4ms，当前脚命中）。",
+      "recent": "SVG 左右各一例：先确认上一次实际绘制趾点，再推进一帧让它成为当前空白；可信新 pointerdown 以 recent-frame 捕获，随后实际趾沿反向拖动。GPU 两例实际提交→handler 约 391.5/361.2ms，旧帧超时且不捕获；不宣称覆盖有效窗内的 GPU 历史命中。",
+      "expired": "两后端独立的 >100ms 旧点负例都没有捕获脚部。自然 SVG 负瓣的候选旧点在事件时实际命中 body，处理年龄约59.3ms，正确拒绝；未将该例改报为旧帧重抓成功。"
+    }
+  },
+  "precedingStartupRegression": {
+    "sha256": "dfa0588d0976921158e9fe29ff197c06dd5d3916599ea9ec1b3ec7d57470a6d2",
+    "rawReport": "/tmp/mera-paw-dfa0588d-startup/report.json",
+    "pass": 6,
+    "fail": 0,
+    "cases": ["bundle", "generate", "auto", "svg", "skip", "failure"],
+    "progress": "632/632",
+    "generationMs": 21280.5,
+    "overlayMs": 23398.4,
+    "restore": {"sameCanvas": true, "sameImages": true, "generationCount": 1, "svgDecodes": 631, "pngDecodes": 0},
+    "environment": "Lead 独立验证同一 SHA，软件容器耗时，不代表手机加载时间。"
+  },
+  "baseline": {
+    "commit": "59a8da2",
+    "bundleSha256": "7f411957007f4799037e369f3f4697c835c9b3a74cdb15b6a81aff2bd9f09e8a",
+    "rawReport": "/tmp/mera-paw-tuning-59a8da2.TBBoIsIb/baseline/report.json",
+    "distance": {
+      "heldWallMs": 440,
+      "cssPx": [20, 30, 40, 87],
+      "anger": [0, 0.9394, 0.9742, 1],
+      "tipSignedWorld": [9.73, 45.06, 62.25, 76.05]
+    },
+    "regrab": [
+      { "side": "left", "phase": "initial", "releaseToDownMs": 72.0, "selectedFrameToDownMs": 25.9, "world": [272.19, 826.04], "hitSideAtDown": null, "domCaptured": true, "pawCaptured": false },
+      { "side": "right", "phase": "negative", "releaseToDownMs": 156.6, "selectedFrameToDownMs": 21.7, "world": [455.99, 751.31], "hitSideAtDown": "right", "domCaptured": true, "pawCaptured": true },
+      { "side": "left", "phase": "positive", "releaseToDownMs": 282.9, "selectedFrameToDownMs": 21.2, "world": [272.12, 771.81], "hitSideAtDown": "left", "domCaptured": true, "pawCaptured": true },
+      { "side": "right", "phase": "negative (previous visual frame)", "releaseToDownMs": 167.9, "selectedFrameToDownMs": 45.5, "world": [456.57, 766.16], "hitSideAtDown": null, "domCaptured": true, "pawCaptured": false }
+    ],
+    "method": "固定旧单文件，离线 SVG 移动 Chromium；同一 CDP 会话发送 isTrusted 新触摸。候选趾点由真实 limbs 网格推算并在观察帧验证实际命中；到 pointerdown 时重新检查当前命中。两次漏抓的 DOM pointer capture 均成功，但没有锁定脚侧。"
+  }
+}

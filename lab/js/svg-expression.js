@@ -474,7 +474,7 @@ export function bindExpression(items) {
       const mouthPose = affine(layers.face?.item, 364, 548, forceStatic);
       mouth?.update(faceMix, mouthPose, showFace, showPout);
       const blushAlpha = showFace && showPout && !only ? mood.pawBlush : 0;
-      pawBlush?.update(blushAlpha, mouthPose);
+      pawBlush?.update(blushAlpha, mouthPose, mood.pawShyMarks);
     },
     destroy() {
       pawBlush?.destroy();

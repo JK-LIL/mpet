@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SoftMesh} from '../lab/js/physics.js';
 import {MESH_CELL, DEFAULTS} from '../lab/js/config.js';
-import {PawReaction} from '../lab/js/paw-reactions.js';
+import {PawReaction, PAW_PULL_LIMITS} from '../lab/js/paw-reactions.js';
 
 const bounds = JSON.parse(readFileSync(new URL('../lab/assets/parts/hit.json', import.meta.url))).limbs.bounds;
 const meshFor = quality => new SoftMesh({bounds, cell: MESH_CELL.limbs * quality, pad: 8});
@@ -26,21 +26,39 @@ test('pet, rapid short rub, radial hold and zoom thresholds', () => {
   for (const scale of [0.7,1,2.4,4]) {
     const mesh = meshFor(1), paw = new PawReaction(), move = gesture(paw,'left',scale);
     assert.equal(paw.begin({side:'right',x:458,y:772}),false);
+    let petPeak = 0;
+    const rub = scale === 2.4 ? 10 : 7;
     for (let f=0;f<120;f++) {
-      move(f%2 ? 7 : -7,0,true);
+      move(f%2 ? rub : -rub,0,true);
       frame(paw,mesh,1/60,true);
+      petPeak = Math.max(petPeak, maxOffset(mesh));
     }
     assert.equal(paw.side,'left');
     assert(paw.enjoy > .85 && paw.shy > .8 && paw.anger === 0);
-    assert(maxOffset(mesh) > 4);
-    move(29,0);
-    for (let f=0;f<18;f++) frame(paw,mesh,1/60,false);
+    assert(petPeak > 4);
+    move(0,50);
+    for (let f=0;f<30;f++) frame(paw,mesh,1/60,false);
     assert.equal(paw.anger,0);
-    move(Math.max(31,37/scale),0);
-    frame(paw,mesh,.04,false);
+    assert(paw.diagnostics.tipSigned > 20 && paw.pull > .25);
+    const over = Math.max(PAW_PULL_LIMITS.css+1,(PAW_PULL_LIMITS.world+1)/scale);
+    if (65 * scale < PAW_PULL_LIMITS.world) {
+      move(0,65);
+      frame(paw,mesh,.22,false);
+      assert.equal(paw.anger,0,'CSS distance alone must not trigger anger');
+    }
+    move(over*2,0);
     assert.equal(paw.anger,0);
-    frame(paw,mesh,.04,false);
-    assert(paw.anger > .64);
+    frame(paw,mesh,.10,false);
+    move(0,0,true);
+    frame(paw,mesh,.13,true);
+    assert.equal(paw.anger,0);
+    move(over,0);
+    frame(paw,mesh,.17,false);
+    assert.equal(paw.anger,0);
+    frame(paw,mesh,.02,false);
+    assert(paw.anger > 0 && paw.anger < .3);
+    frame(paw,mesh,.16,false);
+    assert(paw.anger > .8);
     paw.reset();
     assert(maxOffset(mesh)<1e-10);
   }
@@ -50,6 +68,39 @@ test('pet, rapid short rub, radial hold and zoom thresholds', () => {
   paw.update(.16);
   assert.equal(paw.diagnostics.distanceWorld,0);
   assert.equal(paw.anger,0);
+});
+
+test('stationary moderate tug ignores contact flicker at the paw edge', () => {
+  const sample = (distance, contact) => {
+    const mesh = meshFor(1), paw = new PawReaction(), move = gesture(paw,'right',2.4);
+    move(0,distance);
+    const trace = [];
+    for (let f=0;f<120;f++) {
+      frame(paw,mesh,1/60,contact(f));
+      const {stretchY,pull,tipSigned,anger} = paw.diagnostics;
+      assert.equal(anger,0);
+      trace.push({stretchY,pull,tipSigned});
+    }
+    return trace;
+  };
+  const alternating = f => f % 2 === 0;
+  const spread = values => Math.max(...values) - Math.min(...values);
+  const flicker = sample(30,alternating);
+  const inside = sample(30,() => true), outside = sample(30,() => false);
+  flicker.forEach((pose,f) => {
+    assert.deepEqual(pose,inside[f],`stationary stretch changed with contact at frame ${f}`);
+    assert.deepEqual(pose,outside[f],`stationary stretch changed outside the paw at frame ${f}`);
+  });
+  const settled = flicker.slice(-30).map(({stretchY})=>stretchY);
+  assert(settled[0]>55 && spread(settled)<1e-8);
+
+  // At a smaller displacement the pet curl may still vary, but must not move the spring.
+  const gentle = sample(10,alternating), noContact = sample(10,() => false);
+  gentle.forEach(({stretchY,pull},f) => {
+    assert.equal(stretchY,noContact[f].stretchY);
+    assert.equal(pull,noContact[f].pull);
+  });
+  assert(spread(gentle.slice(-30).map(({tipSigned})=>tipSigned))<2);
 });
 
 test('eight directions preserve signed triangle area and untouched foot on all quality tiers', () => {
@@ -74,7 +125,7 @@ test('eight directions preserve signed triangle area and untouched foot on all q
         frame(paw,mesh,1/60,false);
         check();
       }
-      assert(paw.anger>.85 && paw.pull>.5);
+      assert((travel < PAW_PULL_LIMITS.css ? paw.anger === 0 : paw.anger > .85) && paw.pull > .5);
       assert(paw.diagnostics.tipSigned>8, `${quality} ${side} ${direction}: ${JSON.stringify(paw.diagnostics)}`);
       assert(paw.diagnostics.maxOffsetWorld<99);
       maxStretch=Math.max(maxStretch,paw.diagnostics.maxOffsetWorld);
@@ -142,6 +193,32 @@ test('same-paw regrab preserves the current toe pose and uses a new drag origin'
   frame(paw,mesh,1/120,true);
   assert(Math.abs(paw.diagnostics.stretchY-before.stretchY)<25);
   assert(maxOffset(mesh)>15 && areaRatio(mesh)>=.279);
+});
+
+test('regrabbing a fully stretched or compressed paw can immediately drag again', () => {
+  for (const [delay,dx,dy] of [[0,0,8],[0,0,-8],[0,8,0],[9,0,8],[9,-8,0]]) {
+    const mesh=meshFor(1), paw=new PawReaction(), move=gesture(paw,'right',2.4);
+    move(0,100);
+    for(let i=0;i<45;i++) frame(paw,mesh,1/60,false);
+    paw.release();
+    for(let i=0;i<delay;i++) frame(paw,mesh,1/60,false);
+    const toe=mesh.parts.reduce((a,b)=>Math.hypot(a.ox-458,a.oy-785)<Math.hypot(b.ox-458,b.oy-785)?a:b);
+    assert(delay ? toe.y-toe.oy < -15 : toe.y-toe.oy > 65);
+    const before=mesh.parts.map(p=>[p.x,p.y]);
+    const drag=gesture(paw,'right',2.4);
+    frame(paw,mesh,1/60,true);
+    mesh.parts.forEach((p,i) => assert(Math.hypot(p.x-before[i][0],p.y-before[i][1])<1e-8,'regrab changed the pose without movement'));
+    const x=toe.x, y=toe.y;
+    drag(dx,dy);
+    frame(paw,mesh,1/60,false);
+    const response=((toe.x-x)*dx+(toe.y-y)*dy)/Math.hypot(dx,dy);
+    assert(response > .35, `delay=${delay}, drag=${dx},${dy}, first-frame response=${response}`);
+    for(let i=0;i<45;i++) {
+      frame(paw,mesh,1/60,false);
+      assert(areaRatio(mesh)>=.279 && paw.diagnostics.maxOffsetWorld<105);
+    }
+    if (delay && dy > 0) assert(toe.y-y>9);
+  }
 });
 
 test('overlay clear survives actual PBD, cancellation, regrab and mesh replacement', () => {

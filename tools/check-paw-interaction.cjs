@@ -13,7 +13,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const repo = path.resolve(__dirname, '..');
 const names = ['unit', 'bundle', 'svg', 'gpu'];
-const allNames = [...names, 'sim-js'];
+const allNames = [...names, 'sim-js', 'tuning-baseline', 'tuning-svg', 'tuning-gpu'];
 const points = { left: [271, 768], right: [457, 768], head: [375, 310], tail: [806, 523] };
 const inputEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'];
 const dimensions = { width: 390, height: 844 };
@@ -65,7 +65,9 @@ function rebound(samples, { snap = 0.5, swing = 0.35, settled = 1.5 } = {}) {
 async function runUnit(record) {
   // Import the real source; no Playwright or simulated copy of its classifier.
   const source = path.join(repo, 'lab/js/paw-reactions.js');
-  const { PawReaction } = await import(pathToFileURL(source).href);
+  const { PawReaction, PAW_PULL_LIMITS } = await import(pathToFileURL(source).href);
+  const limits = PAW_PULL_LIMITS;
+  assert(limits.css > 50 && limits.css < 87 && limits.world > 80 && limits.world < 110 && limits.hold >= 0.16);
   assert.equal(typeof PawReaction, 'function', '缺少 PawReaction 导出');
   const { buildScene } = await import(pathToFileURL(path.join(repo, 'lab/js/scene.js')).href);
   const { DEFAULTS } = await import(pathToFileURL(path.join(repo, 'lab/js/config.js')).href);
@@ -103,17 +105,19 @@ async function runUnit(record) {
       const h = harness('right', worldPerCss, hz);
       for (let i = 0; i < 30; i++) { h.move(i % 2 ? 12 : -12, 0); h.advance(0.05, true); }
       assert(h.paw.anger < nearZero, '快速短程累积路程误触发怒');
-      h.move(0, 28, false);
-      h.advance(0.25, false);
-      assert(h.paw.anger < nearZero, '低于 CSS 门槛误触发怒');
-      h.move(0, 34, false);
-      h.advance(0.28, false);
+      h.move(0, 50, false);
+      h.advance(1, false);
+      assert(h.paw.anger < nearZero && h.paw.diagnostics.stretchY > 7, '50 CSS 中拉应只软拉伸而不生气');
+      h.move(0, 80, false);
+      h.advance(limits.hold - 0.04, false);
+      assert(h.paw.anger < nearZero, '大拉未持续到门槛先怒');
+      h.advance(0.3, false);
       const tug = h.paw.anger;
       if (worldPerCss === 1) assert(tug < nearZero, '低于 world 门槛误触发怒');
       else assert(tug > 0.1, '跨出双门槛并停留后未触发怒');
-      h.move(0, 64, false);
-      h.advance(0.3, false);
-      assert(h.paw.anger > 0.15 && h.paw.active && h.paw.side === 'right', '急拉出脚后丢失原侧');
+      h.move(0, 110, false);
+      h.advance(0.45, false);
+      assert(h.paw.anger > 0.15 && h.paw.active && h.paw.side === 'right', '持续大拉未怒或丢失原侧');
       const acute = h.paw.anger;
       h.paw.release();
       assert.equal(h.paw.active, false);
@@ -126,16 +130,26 @@ async function runUnit(record) {
       return { tug, acute };
     });
   }
-  await record('unit-acute-vs-hold', () => {
-    const slow = harness('left', 3, 144);
-    const acute = harness('left', 3, 144);
-    slow.move(0, 34, false);
-    acute.move(0, 64, false);
-    slow.advance(0.043, false);
-    acute.advance(0.043, false);
-    assert(slow.paw.anger < nearZero && acute.paw.anger > slow.paw.anger + 0.01,
-      `跨线后约 40 ms：普通拉 ${slow.paw.anger}；大距离急拉 ${acute.paw.anger}`);
-    return { held: slow.paw.anger, acute: acute.paw.anger };
+  await record('unit-no-instant-anger-or-threshold-accumulation', () => {
+    const h = harness('left', 3, 144);
+    h.move(0, 100, false);
+    h.advance(0.045, false);
+    assert(h.paw.anger < nearZero && h.paw.diagnostics.stretchY > 10, '短促大拉应先软伸而非瞬间爆怒');
+    h.move(0, 50, false);
+    h.advance(0.25, false);
+    for (let i = 0; i < 6; i++) {
+      h.move(0, 70, false);
+      h.advance(0.105, false);
+      h.move(0, 61, false);
+      h.advance(0.09, false);
+      assert(h.paw.anger < nearZero, '阈值来回穿越被错误累计');
+    }
+    h.move(0, 87, false);
+    h.advance(0.145, false);
+    assert(h.paw.anger < nearZero);
+    h.advance(0.32, false);
+    assert(h.paw.anger > 0.2);
+    return { angerAfterHold: h.paw.anger };
   });
   for (const quality of [0.7, 1, 1.8]) for (const side of ['left', 'right']) {
     await record(`unit-jelly-${side}-${quality}`, () => {
@@ -261,7 +275,7 @@ async function startRecorder(page) {
         if ((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) <= 0) inverted++;
       }
       const node = document.querySelector('[data-expr-runtime="paw-blush"]');
-      return { now: performance.now(), t: m.state.t, active: p.active, zone: p.zone, press: p.press, paw: copy,
+      return { now: performance.now(), t: m.state.t, backend: m.activeRenderer, active: p.active, zone: p.zone, press: p.press, paw: copy,
         tail: m.tailDodge.amount, mood, moodAfterResolve: rawMood(), alpha: fx.alpha,
         limbs: { left, right, finite, inverted }, diagnostics: paw.diagnostics,
         ...(detail ? { svgBlush: node ? { alpha: Number(node.getAttribute('opacity')), transform: node.getAttribute('transform') } : null } : {}) };
@@ -376,7 +390,7 @@ async function browserCases(browser, expected, bundle, output, record) {
         q.frames = []; q.events = []; q.recording = true;
       });
       try {
-        result.data = await test();
+        result.data = await test(result);
       } finally {
         if (touching) await send('touchCancel');
         result.samples = await endSamples();
@@ -481,7 +495,7 @@ async function browserCases(browser, expected, bundle, output, record) {
         render.call(this, removed);
         const withoutBlush = read();
         render.call(this, args);
-        diagnostic = { alpha: frame.alpha, withBlush, withoutBlush,
+        diagnostic = { alpha: blush.frames.reduce((sum, f) => sum + f.alpha, 0), withBlush, withoutBlush,
           pixelDifference: Math.max(...withBlush.map((x, i) => Math.abs(x - withoutBlush[i]))), glError: gl.getError() };
         return draw;
       };
@@ -499,7 +513,7 @@ async function browserCases(browser, expected, bundle, output, record) {
     // when real SwiftShader rAF skips the first spring lobe. Advance the actual
     // simulation, unchanged, after a real release and retain each mesh sample.
     await begin(side);
-    await move(0, 64);
+    await move(0, 87);
     await page.waitForFunction(() => window.__mera.paw.tipSigned > 35, null, { timeout: 6500 });
     await page.evaluate(() => { window.__mera.state.frozen = true; });
     try {
@@ -552,7 +566,7 @@ async function browserCases(browser, expected, bundle, output, record) {
         await rub(10, 12, 34);
         const lockPose = () => page.evaluate(() => {
           const m = window.__mera;
-          if (m.paw.expression.eyes < 0.95) return false;
+          if (m.paw.expression.pawClosure < 0.18 || m.paw.expression.pawShyMarks < 0.15) return false;
           m.state.frozen = true;
           m.render();
           return true;
@@ -567,7 +581,7 @@ async function browserCases(browser, expected, bundle, output, record) {
           const state = await current();
           assert(state.paw.enjoy > 0.12 && state.paw.shy > 0.06 && state.paw.anger < nearZero,
             `轻抚未得到享受/害羞：${JSON.stringify(state.paw)}`);
-          assert(state.paw.expression.pawClosure >= 0.95 && state.paw.expression.poutFace < 0.05 && state.mood.poutFace < 0.05,
+          assert(state.paw.expression.pawClosure >= 0.18 && state.paw.expression.pawShyMarks >= 0.15 && state.paw.expression.poutFace < 0.05 && state.mood.poutFace < 0.05,
             `轻抚未闭眼/错误混入微恼：${JSON.stringify(state.paw.expression)}`);
           petResults[side] = state.paw.expression;
           await screenshot(`pet-${side}`);
@@ -631,7 +645,7 @@ async function browserCases(browser, expected, bundle, output, record) {
         await delay(280);
         assert((await current()).paw.anger < nearZero, '未过距离阈值先怒');
       }
-      await move(0, 64);
+      await move(0, 87);
       await page.waitForFunction(() => window.__mera.paw.anger > 0.18, null, { timeout: 4000 });
       await delay(360);
       const holding = await current();
@@ -640,7 +654,7 @@ async function browserCases(browser, expected, bundle, output, record) {
         `拖出脚后未捕获原侧：${JSON.stringify(outside)}`);
       const face = holding.paw.expression;
       assert(face?.pawAnger > 0.65 && face.poutFace > 0.65 && face.pawClosure < 0.09 &&
-        face.pawBlush >= (petResults[side]?.pawBlush ?? 0.4) + 0.2 && holding.mood.poutFace < 0.08,
+        face.pawBlush >= (petResults[side]?.pawBlush ?? 0.4) + 0.12 && face.pawShyMarks < 0.05 && holding.mood.poutFace < 0.08,
       `猛拽表情未红怒或污染尾巴 mood：${JSON.stringify(face)}`);
       await screenshot(`pull-${side}`);
       const blush = await checkBlush(holding, true);
@@ -670,7 +684,7 @@ async function browserCases(browser, expected, bundle, output, record) {
       await waitIdle();
       await begin('right');
       await checkDown('limbs', 'right');
-      await move(0, 64);
+      await move(0, 87);
       await page.waitForFunction(() => window.__mera.paw.anger > 0.15, null, { timeout: 4000 });
       await send('touchCancel');
       await waitIdle();
@@ -684,7 +698,7 @@ async function browserCases(browser, expected, bundle, output, record) {
         await waitIdle();
         await begin('left');
         await checkDown('limbs', 'left');
-        await move(0, 64);
+        await move(0, 87);
         await page.waitForFunction(() => window.__mera.paw.anger > 0.15, null, { timeout: 4000 });
         const change = await page.evaluate(method => {
           const m = window.__mera;
@@ -720,14 +734,15 @@ async function browserCases(browser, expected, bundle, output, record) {
       assert.deepEqual(after, initialCanvas, '交互期间创建了 Canvas 或重新获取了绘图上下文');
       return { before: initialCanvas, after };
     });
-    if (expected === 'gpu') await scenario('restore', async () => {
+    if (expected === 'gpu') await scenario('restore', async result => {
+      const evidence = result.restoreEvidence = {};
       await waitIdle();
       await begin('left');
       await checkDown('limbs', 'left');
-      await move(0, 64);
+      await move(0, 87);
       await page.waitForFunction(() => window.__mera.paw.tipSigned > 12, null, { timeout: 5000 });
-      const pulling = await current();
-      const before = await page.evaluate(() => {
+      const pulling = evidence.pulling = await current();
+      const before = evidence.before = await page.evaluate(() => {
         const m = window.__mera;
         const canvas = document.getElementById('gpuStage');
         const gl = canvas.getContext('webgl2');
@@ -740,16 +755,38 @@ async function browserCases(browser, expected, bundle, output, record) {
       });
       await page.evaluate(() => window.qaPawRestore.ext.loseContext());
       await page.waitForFunction(() => window.qaPawRestore.events.some(e => e.type === 'webglcontextlost') && window.__mera.activeRenderer === 'svg', null, { timeout: 10000 });
-      const lost = await current();
+      const lost = evidence.lost = await current();
       assert(lost.paw.active && lost.paw.capturedSide === 'left' && lost.diagnostics.tipSigned > 10, '丢失后 SVG 未保留正在进行的抓脚');
-      await move(0, 45);
-      await page.waitForFunction(tip => window.__mera.paw.tipSigned < tip - 5 && window.__mera.paw.tipSigned > 10,
-        lost.diagnostics.tipSigned, { timeout: 5000 });
-      const fallback = await current();
+      // Wait for processing, not merely CDP ACK, and compare only the settled
+      // pose. Drift after a transient threshold crossing is not a restore bug.
+      await move(0, 30);
+      await page.waitForFunction(() => {
+        const {pointer, paw} = window.__mera;
+        return pointer.active && paw.capturedSide === 'left' && Math.abs(paw.distanceCss - 30) < 0.5;
+      }, null, {timeout: 3000});
+      evidence.retreatProcessed = await current();
+      const settled = await page.waitForFunction(({after, initialTip}) => {
+        const frames = window.qaPaw.frames;
+        const last = frames.at(-1);
+        if (!last || last.now <= after) return false;
+        let firstIndex = frames.length - 1;
+        while (firstIndex > 0 && (frames.length - firstIndex < 6 || last.raf - frames[firstIndex].raf < 150)) firstIndex--;
+        const run = frames.slice(firstIndex);
+        if (run.length < 6 || last.raf - run[0].raf < 150 || run[0].now <= after) return false;
+        if (!run.every((f, i) => f.backend === 'svg' && f.active && f.paw.active && f.paw.capturedSide === 'left' &&
+          Math.abs(f.diagnostics.distanceCss - 30) < 0.5 && f.limbs.finite && (i === 0 || f.raf > run[i - 1].raf))) return false;
+        const tips = run.map(f => f.limbs.left.tip[1]);
+        const range = Math.max(...tips) - Math.min(...tips);
+        if (range > 2 || last.diagnostics.tipSigned <= 10 || last.diagnostics.tipSigned >= initialTip - 5) return false;
+        return {frames: run.map((f, i) => ({raf: f.raf, tipY: tips[i]})), range};
+      }, {after: evidence.retreatProcessed.now, initialTip: lost.diagnostics.tipSigned}, {timeout: 5000});
+      evidence.fallbackStability = await settled.jsonValue();
+      await settled.dispose();
+      const fallback = evidence.fallback = await current();
       await screenshot('context-lost-fallback-pull');
       await page.evaluate(() => window.qaPawRestore.ext.restoreContext());
       await page.waitForFunction(() => window.__mera.activeRenderer === 'gpu' && window.qaPawRestore.events.some(e => e.type === 'webglcontextrestored'), null, { timeout: 15000 });
-      const after = await page.evaluate(() => {
+      const after = evidence.after = await page.evaluate(() => {
         const m = window.__mera;
         const qa = window.qaPawRestore;
         return { gen: m.assetLoadState.generationCount, restore: m.gpuRenderer.diagnostics.restoreCount,
@@ -759,9 +796,11 @@ async function browserCases(browser, expected, bundle, output, record) {
       assert.equal(after.gen, before.gen, '恢复重新生成了纹理');
       assert.equal(after.restore, before.restore + 1);
       assert(after.sameCanvas && after.sameScene && after.sameMesh && after.events.every(e => e.trusted) && after.events[0].prevented);
-      const restored = await current();
-      assert(restored.paw.active && restored.paw.capturedSide === 'left' && restored.diagnostics.tipSigned > 10 &&
-        Math.abs(restored.limbs.left.tip[1] - fallback.limbs.left.tip[1]) < 10, '恢复 GPU 时脚形变回到旧姿态');
+      const restored = evidence.restored = await current();
+      evidence.poseDeltaWorld = Math.abs(restored.limbs.left.tip[1] - fallback.limbs.left.tip[1]);
+      assert(restored.backend === 'gpu' && restored.paw.active && restored.paw.capturedSide === 'left' &&
+        Math.abs(restored.diagnostics.distanceCss - 30) < 0.5 && restored.diagnostics.tipSigned > 10 &&
+        evidence.poseDeltaWorld <= 2, `恢复后脚姿态不连续：Δ${evidence.poseDeltaWorld.toFixed(3)} world`);
       await screenshot('context-restored-pull');
       const blush = await checkBlush(restored, true);
       await send('touchEnd');
@@ -790,6 +829,347 @@ async function browserCases(browser, expected, bundle, output, record) {
   } finally {
     try { if (touch) await touch.detach(); } finally { await context.close(); }
   }
+}
+
+async function tuningCases(browser, mode, bundle, output, record) {
+  const baseline = mode === 'tuning-baseline';
+  const renderer = mode === 'tuning-gpu' ? 'gpu' : 'svg';
+  const context = await browser.newContext({ viewport: dimensions, deviceScaleFactor: 2, hasTouch: true, isMobile: true, offline: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback => raf(function tick(now) {
+      if (window.qaTuning?.pauseCallbacks) raf(tick);
+      else callback(now);
+    });
+  });
+  const network = [], errors = [];
+  page.on('request', req => { if (/^https?:/i.test(req.url())) network.push(req.url()); });
+  page.on('pageerror', error => errors.push(error.message));
+  let session;
+  try {
+    const booted = await record(`${mode}-boot`, async () => {
+      const address = pathToFileURL(bundle);
+      address.search = new URLSearchParams({ debug: '1', renderer, set: 'breathAmp:0' });
+      await page.goto(address.href, { waitUntil: 'load', timeout: 45000 });
+      const data = await waitBoot(page, renderer);
+      assert.deepEqual(network, [], '离线启动仍请求 HTTP');
+      assert.deepEqual(errors, [], '离线启动报错');
+      return data;
+    });
+    if (!booted) return;
+    session = await context.newCDPSession(page);
+    await page.evaluate(({ points, inputEvents }) => {
+      const m = window.__mera, wrap = document.querySelector('.wrap');
+      const q = window.qaTuning = { events: [], frames: [], side: 'left' };
+      const mesh = () => m.scene.items.find(it => it.id === 'limbs').mesh;
+      function toe(side, dx = 0, dy = 0) {
+        const [cx, cy] = points[side], x = cx + dx, y = cy + dy, g = mesh();
+        // Bilinear warp of one fixed authored toe, independently verified by
+        // the product's highest visible pixel hit and semantic paw hit.
+        const u = Math.max(0, Math.min(g.cols, (x - g.bx) / g.dx));
+        const v = Math.max(0, Math.min(g.rows, (y - g.by) / g.dy));
+        const j = Math.min(g.cols - 1, Math.floor(u)), k = Math.min(g.rows - 1, Math.floor(v));
+        const a = u - j, b = v - k, i = k * (g.cols + 1) + j;
+        const p = [g.parts[i], g.parts[i + 1], g.parts[i + g.cols + 1], g.parts[i + g.cols + 2]];
+        return ['x', 'y'].map(axis => p[0][axis] * (1-a) * (1-b) + p[1][axis] * a * (1-b) + p[2][axis] * (1-a) * b + p[3][axis] * a * b);
+      }
+      function convert([x, y], toCss = false) {
+        const r = wrap.getBoundingClientRect(), c = m.cam;
+        return toCss ? [r.left + (c.tx + x*c.s)*r.width/c.cw, r.top + (c.ty + y*c.s)*r.height/c.ch]
+          : [((x-r.left)*c.cw/r.width-c.tx)/c.s, ((y-r.top)*c.ch/r.height-c.ty)/c.s];
+      }
+      function place(side) {
+        const p = toe(side);
+        const candidates = [[0,0], [0,-6], [0,6], [-6,0], [6,0], [0,-12], [0,12]];
+        for (const [dx, dy] of candidates) {
+          const w = [p[0] + dx, p[1] + dy];
+          if (m.pawSideAt(...w) === side && m.hitTestAt(...w)?.id === 'limbs') return { world: w, css: convert(w, true) };
+        }
+        return { world: p, css: convert(p, true), notHittable: true };
+      }
+      q.state = () => ({ now: performance.now(), t: m.state.t, paw: m.paw, pointer: { active: m.pointer.active, id: m.pointer.id },
+        toe: toe(q.side), place: place(q.side), renderer: m.activeRenderer, moodPout: m.mood.poutFace });
+      q.clear = side => { q.side = side; q.events = []; q.frames = []; q.record = true; };
+      function input(e, before) {
+        if (!q.record || e.pointerType !== 'touch') return;
+        const css = [e.clientX, e.clientY], w = convert(css), target = e.target;
+        q.events.push({ type: e.type, before, isTrusted: e.isTrusted, id: e.pointerId, button: e.button,
+          css, world: w, target: [target.localName, target.id, target.closest?.('[data-part]')?.dataset.part ?? null],
+          timeStamp: e.timeStamp, part: m.hitTestAt(...w)?.id ?? null, hitSide: m.pawSideAt(...w), captured: wrap.hasPointerCapture(e.pointerId),
+          previousFrame: q.frames.at(-2) ?? null, latestFrame: q.frames.at(-1) ?? null, state: q.state() });
+      }
+      for (const type of [...inputEvents, 'gotpointercapture']) {
+        window.addEventListener(type, e => input(e, true), true);
+        window.addEventListener(type, e => input(e, false));
+      }
+      requestAnimationFrame(function tick(now) {
+        if (q.record) q.frames.push({ raf: now, ...q.state() });
+        requestAnimationFrame(tick);
+      });
+      q.selectFixed = (phase, expiry) => {
+        const step = () => {
+          m.state.t += 1/60;
+          m.simulate(1/60);
+          m.render();
+          const drawTime = performance.now();
+          if (m.activeRenderer === 'gpu') m.gpuRenderer.finish();
+          const frame = { raf: drawTime, ...q.state() };
+          q.frames.push(frame);
+          return frame;
+        };
+        let sawNegative = false;
+        const hit = w => m.pawSideAt(...w) === q.side && m.hitTestAt(...w)?.id === 'limbs';
+        for (let i=0; i<34; i++) {
+          const frame = step(), tip = frame.paw.stretchY;
+          if (tip < -3) sawNegative = true;
+          if (phase === 'initial' ? tip <= 8 || sawNegative : phase === 'negative' ? tip >= -6 : !sawNegative || tip <= 6) continue;
+          if (!expiry && !frame.place.notHittable) return { last: frame, chosen: frame };
+          const prior = [];
+          for (let y=-20; y<=29; y+=3) for (let x=-45; x<=45; x+=5) {
+            const w = toe(q.side, x, y);
+            if (hit(w)) prior.push(w);
+          }
+          const last = step();
+          const w = prior.find(w => !m.hitTestAt(...w) && !m.pawSideAt(...w) &&
+            [0,1,2,3,4,5,6,7].every(i => {
+              const a=i*Math.PI/4, s=m.cam.dpr/m.cam.s;
+              return !m.pawSideAt(w[0]+Math.cos(a)*6*s,w[1]+Math.sin(a)*6*s) && !m.pawSideAt(w[0]+Math.cos(a)*3*s,w[1]+Math.sin(a)*3*s);
+            }));
+          if (w) return { last, prev: frame, chosen: { ...frame, place: { world: w, css: convert(w,true) } } };
+        }
+        throw Error(`未形成可验证的 ${phase}/${expiry} 回弹点`);
+      };
+    }, { points, inputEvents });
+    let down = false;
+    const send = async (type, xy) => {
+      if (xy) assert(xy.every((v, i) => Number.isFinite(v) && v > 0 && v < (i ? dimensions.height : dimensions.width)), `触点超出视口 ${xy}`);
+      await session.send('Input.dispatchTouchEvent', { type, touchPoints: xy ? [{ x: xy[0], y: xy[1], id: 1 }] : [] });
+      down = type === 'touchStart' || type === 'touchMove';
+    };
+    const state = () => page.evaluate(() => window.qaTuning.state());
+    const waitIdle = () => page.waitForFunction(() => window.__mera.paw.phase === 'idle' && window.__mera.pointer.id === null, null, { timeout: 12000 });
+    const filter = process.env.MERA_QA_PAW_CASES ? new RegExp(process.env.MERA_QA_PAW_CASES) : null;
+    async function trial(name, side, task) {
+      if (filter && !filter.test(`${mode}-${name}`)) return;
+      await record(`${mode}-${name}`, async row => {
+        await waitIdle();
+        await page.evaluate(side => window.qaTuning.clear(side), side);
+        try { row.data = await task(); }
+        finally {
+          if (down) await send('touchCancel');
+          row.trace = await page.evaluate(() => { const q = window.qaTuning; q.record = q.pauseCallbacks = false; return { events: q.events, frames: q.frames }; });
+        }
+        assert.deepEqual(errors, []);
+        assert.deepEqual(network, []);
+        return row.data;
+      });
+    }
+    const offset = ([x, y], dx, dy) => [x + dx, y + dy];
+    const grab = async side => {
+      const p = (await state()).place;
+      assert(!p.notHittable, `原位趾点不可命中：${side}`);
+      await send('touchStart', p.css);
+      assert.equal((await state()).paw.capturedSide, side);
+      return p.css;
+    };
+    for (const distance of [0, 20, 30, 40, 50, 87]) await trial(`distance-${distance}`, 'left', async () => {
+      const start = await grab('left');
+      if (distance) await send('touchMove', offset(start, 0, distance));
+      await delay(distance === 50 ? 1000 : 440);
+      const takeShot = [0, 30, 87].includes(distance);
+      const held = takeShot ? await page.evaluate(() => {
+        const m = window.__mera;
+        m.state.frozen = true;
+        m.render();
+        return window.qaTuning.state();
+      }) : await state();
+      if (takeShot) {
+        try { await page.screenshot({ path: path.join(output, `${mode}-distance-${distance}.png`), timeout: 15000 }); }
+        finally { await page.evaluate(() => { window.__mera.state.frozen = false; }); }
+      }
+      const movement = [held.paw.distanceCss, held.paw.distanceWorld];
+      assert(Math.abs(held.paw.distanceCss - distance) <= 2, `可信拖动样本不足 ${movement}`);
+      if (!baseline) {
+        if (distance) assert(held.paw.tipSigned > 7, '未生气时也应有可见软拉伸');
+        else assert(Math.abs(held.paw.tipSigned) < 5, '原位停按不应被当成拉扯');
+        assert(distance >= 80 ? held.paw.anger > 0.2 : held.paw.anger < 0.025, `拉 ${distance} CSS px 怒值 ${held.paw.anger}`);
+      }
+      await send('touchEnd');
+      return { held, movement };
+    });
+    if (!baseline) {
+      await trial('stationary-30', 'left', async () => {
+        const pt = await grab('left');
+        await send('touchMove', offset(pt, 0, 30));
+        await page.waitForFunction(() => {
+          const {pointer, paw} = window.__mera;
+          return pointer.active && pointer.id !== null && paw.capturedSide === 'left' && Math.abs(paw.distanceCss - 30) < 0.5;
+        }, null, {timeout: 3000});
+        const processed = await state();
+        // Allow the initial spring response to settle, then observe continuous
+        // real rAF with no artificial stepping and no further touch movement.
+        const observed = await page.waitForFunction(after => {
+          const frames = window.qaTuning.frames.filter(f => f.raf >= after + 600);
+          return frames.length >= 4 && frames.at(-1).raf - frames[0].raf >= 500 ? frames : false;
+        }, processed.now, {timeout: 5000});
+        const observations = await observed.jsonValue();
+        await observed.dispose();
+        const tipY = observations.map(f => f.toe[1]);
+        const range = Math.max(...tipY) - Math.min(...tipY);
+        const events = await page.evaluate(() => window.qaTuning.events.filter(e => !e.before &&
+          (e.type === 'pointerdown' || e.type === 'pointermove')));
+        assert(events.length === 2 && events.every(e => e.isTrusted && e.captured && e.id === processed.pointer.id),
+          '静持测试没有同一根可信且已捕获的指针');
+        assert(observations.every((f, i) => f.renderer === renderer && f.pointer.active && f.pointer.id === processed.pointer.id &&
+          f.paw.capturedSide === 'left' && Math.abs(f.paw.distanceCss - 30) < 0.5 && Number.isFinite(f.toe[1]) &&
+          (i === 0 || f.raf > observations[i - 1].raf)), '静持窗口发生失捕获、触点变化或非有限形变');
+        assert(observations.at(-1).paw.tipSigned > 7 && range < 1,
+          `静持 30 CSS px 时脚尖仍振荡：实际网格半秒极差 ${range.toFixed(3)} world`);
+        await send('touchEnd');
+        return { processed, frames: observations.length, windowMs: observations.at(-1).raf - observations[0].raf, range, tipY };
+      });
+      await trial('brief-large-then-retreat', 'right', async () => {
+        const pt = await grab('right');
+        await page.evaluate(() => { window.qaTuning.pauseCallbacks = true; });
+        await send('touchMove', offset(pt, 0, 87));
+        const step = count => page.evaluate(count => {
+          const m = window.__mera;
+          for (let i = 0; i < count; i++) { m.state.t += 1/60; m.simulate(1/60); }
+          m.render();
+          return window.qaTuning.state();
+        }, count);
+        const immediate = await state();
+        assert(immediate.paw.distanceCss >= 85 && immediate.paw.anger < 0.025, '快速越界瞬间发怒');
+        const beforeRetreat = await step(7);
+        assert(beforeRetreat.paw.anger < 0.025 && beforeRetreat.paw.stretchY > 10, '短促大拉须先软拉伸而不怒');
+        await send('touchMove', offset(pt, 0, 50));
+        await page.waitForFunction(() => window.__mera.paw.distanceCss >= 48 && window.__mera.paw.distanceCss <= 52, null, { polling: 10, timeout: 3000 });
+        const afterRetreat = await step(32);
+        assert(afterRetreat.paw.anger < 0.025 && afterRetreat.paw.stretchY > 10, '退回阈值内后错误累计怒意');
+        await send('touchEnd');
+        return { immediate, beforeRetreat, afterRetreat };
+      });
+    }
+    await trial('shy-pet', 'left', async () => {
+      const pt = await grab('left');
+      for (let i = 0; i < 28; i++) {
+        await send('touchMove', offset(pt, 9 * Math.sin(i * Math.PI / 6), 0));
+        await delay(34);
+      }
+      const held = await page.evaluate(() => {
+        const m = window.__mera;
+        m.state.frozen = true;
+        m.render();
+        const node = document.querySelector('[data-expr-runtime="paw-blush"]');
+        return { ...window.qaTuning.state(), svgOpacity: node ? Number(node.getAttribute('opacity')) : null,
+          svgWarmMarks: !!node?.querySelector('[data-paw-blush-style="warm"]') };
+      });
+      try {
+        if (!baseline) {
+          const exp = held.paw.expression;
+          assert(exp.pawBlush > 0.46 && exp.pawShyMarks > 0.15 && exp.pawClosure > 0.18 && exp.poutFace < 0.05 && held.paw.anger < 0.025,
+            `真实轻抚缺少可读羞态：${JSON.stringify(exp)}`);
+          if (renderer === 'svg') assert(Math.abs(held.svgOpacity - exp.pawBlush) < 0.01 && held.svgWarmMarks, 'SVG 未实际挂载羞红与暖线');
+        }
+        await page.screenshot({ path: path.join(output, `${mode}-shy-pet.png`), timeout: 15000 });
+        await send('touchEnd');
+        return { held };
+      } finally { await page.evaluate(() => { window.__mera.state.frozen = false; }); }
+    });
+    const trials = baseline ? [['left','initial','live'], ['right','negative','live'], ['left','positive','live'], ['right','negative','live-previous']]
+      : [['left','initial','fixed'], ['right','negative','fixed'], ['left','positive','fixed'], ['right','positive','fixed'],
+        ['left','initial','recent'], ['right','initial','recent'], ['right','initial','expired'],
+        ...(renderer === 'svg' ? [['left','initial','live'], ['right','negative','live-previous']] : [])];
+    for (const [side, phase, kind] of trials) {
+      const stale = /previous|recent|expired/.test(kind);
+      const fixed = !kind.startsWith('live');
+      await trial(`regrab-${side}-${phase}-${kind}`, side, async () => {
+        const css = await grab(side);
+        await send('touchMove', offset(css, 0, 87));
+        await page.waitForFunction(() => window.__mera.paw.tipSigned > 26, null, { timeout: 5000 });
+        await delay(140);
+        if (fixed) await page.evaluate(() => { window.qaTuning.pauseCallbacks = true; });
+        await send('touchEnd');
+        const selected = fixed ? await page.evaluate(({ phase, stale }) => window.qaTuning.selectFixed(phase, stale), { phase, stale }) : await page.evaluate(({ phase, stale }) => {
+          const q = window.qaTuning;
+          return new Promise((resolve, reject) => {
+            const begin = performance.now();
+            function tick() {
+              const all = q.frames.filter(f => f.paw.phase === 'rebound');
+              const last = all.at(-1);
+              if (last) {
+                const n = last.paw.tipSigned;
+                const negative = all.findIndex(f => f.paw.tipSigned < -3);
+                const match = phase === 'initial' ? n > 5 && negative < 0 : phase === 'negative' ? n < -3 : negative >= 0 && n > 3;
+                const prev = all.at(-2) ?? q.frames.at(-2);
+                if (match && !(stale ? prev : last)?.place.notHittable) return resolve({ last, prev, chosen: stale ? prev : last });
+              }
+              if (performance.now() - begin > 1300) return reject(Error(`释放相位未采到: ${phase}; ${all.slice(0,8).map(f=>f.paw.tipSigned)}`));
+              requestAnimationFrame(tick);
+            }
+            tick();
+          });
+        }, { phase, stale });
+        assert(selected.chosen?.place, '没有可见趾定位证据');
+        const pt = selected.chosen.place.css;
+        if (kind === 'expired') await delay(125);
+        await send('touchStart', pt);
+        const direction = fixed && selected.last.paw.stretchY > 0 ? -1 : 1;
+        await send('touchMove', offset(pt, 0, 27 * direction));
+        await page.waitForFunction(() => {
+          const events = window.qaTuning.events;
+          const starts = events.filter(e => e.type === 'pointerdown' && !e.before);
+          return starts.length >= 2 && events.some(e => !e.before && e.type === 'pointermove' &&
+            e.id === starts.at(-1).id && e.timeStamp >= starts.at(-1).timeStamp);
+        }, null, { polling: 10, timeout: 3000 });
+        const immediate = await state();
+        if (fixed) {
+          await page.evaluate(() => {
+            const m = window.__mera;
+            for (let i = 0; i < 6; i++) { m.state.t += 1/60; m.simulate(1/60); }
+            m.render();
+          });
+        } else await delay(170);
+        const dragged = await state();
+        await send('touchEnd');
+        const touches = await page.evaluate(() => window.qaTuning.events.filter(e => e.type === 'pointerdown'));
+        const pre = touches.filter(e => e.before).at(-1), post = touches.filter(e => !e.before).at(-1);
+        const hit = post?.state.paw.capturedSide === side && post.captured && post.state.pointer.id === post.id;
+        const result = { selected, stale, pre, post, hit, immediate, dragged,
+          releaseToDownMs: await page.evaluate(() => {
+            const events = window.qaTuning.events.filter(e => e.before);
+            return events.filter(e => e.type === 'pointerdown').at(-1)?.timeStamp - events.find(e => e.type === 'pointerup')?.timeStamp;
+          }) };
+        // Only baseline mode treats misses as observations; each eligible
+        // candidate hit, and the expired-frame miss, are hard assertions.
+        assert(pre?.isTrusted && post?.isTrusted && pre.state.paw.phase === 'rebound', '不是回弹中的新可信 pointerdown');
+        if (!baseline) {
+          const age = pre.state.now - selected.chosen.raf;
+          if (kind === 'recent' && renderer === 'gpu' && age > 100) {
+            assert(!pre.hitSide && !pre.part && !hit && !post.state.paw.startSource, '实际过期的旧 GPU 轮廓不应捕获');
+            return { ...result, coverage: 'software-gl-handler-outside-100ms', processingAgeMs: age };
+          }
+          if (kind === 'live-previous' && pre.part && pre.part !== 'limbs') {
+            assert(!pre.hitSide && !hit && !post.state.paw.startSource, '旧帧不应抢占当前其他部位');
+            return { ...result, coverage: 'current-non-paw-part-takes-priority', processingAgeMs: age };
+          }
+          if (kind === 'expired') {
+            assert(age > 100 && !pre.hitSide && !hit && !post.state.paw.startSource, '过期轮廓不应捕获爪部');
+          } else {
+            if (kind === 'recent') assert(age >= 0 && age <= 100 && !pre.hitSide && !pre.part && post.state.paw.startSource === 'recent-frame',
+              `近期旧帧未走精确容错：age=${age}, ${post.state.paw.startSource}`);
+            else if (fixed || pre.hitSide) assert(pre.hitSide === side && post.state.paw.startSource === 'current', '当前可见脚趾未优先捕获');
+            else assert(age >= 0 && age <= 100 && ['recent-frame','near-current'].includes(post.state.paw.startSource),
+              `实时重抓未取有效的近期脚趾：age=${age}, source=${post.state.paw.startSource}`);
+            assert(hit && immediate.paw.distanceCss >= 25 && direction * (dragged.toe[1] - post.state.toe[1]) > 5,
+              `重抓后首拖未沿正确方向改动网格：${JSON.stringify({ hit, direction, delta: dragged.toe[1] - post.state.toe[1] })}`);
+          }
+        }
+        return result;
+      });
+    }
+  } finally { try { if (session) await session.detach(); } finally { await context.close(); } }
 }
 
 async function compareSimulation(browser, bundle, baseline, record) {
@@ -821,7 +1201,7 @@ async function compareSimulation(browser, bundle, baseline, record) {
         }, { label, frames, candidate });
         const idle = await measure('idle');
         await send('touchStart', ...pt);
-        await send('touchMove', pt[0], pt[1] + 64);
+        await send('touchMove', pt[0], pt[1] + 87);
         const pull = await measure('pull');
         await send('touchEnd');
         return { idle, pull, sha256: createHash('sha256').update(await fs.readFile(file)).digest('hex') };
@@ -839,7 +1219,7 @@ async function compareSimulation(browser, bundle, baseline, record) {
 async function main() {
   const [outputArg, ...requested] = process.argv.slice(2);
   if (!outputArg || /^--?h(?:elp)?$/.test(outputArg)) {
-    console.log('用法：node tools/check-paw-interaction.cjs <输出目录> [unit bundle svg gpu sim-js]\nunit、bundle 均不启动 Chromium；默认依次运行 unit/bundle/svg/gpu。MERA_QA_BUNDLE 可指定离线 HTML；sim-js 需另提供 MERA_QA_BASELINE。');
+    console.log('用法：node tools/check-paw-interaction.cjs <输出目录> [unit bundle svg gpu sim-js tuning-baseline tuning-svg tuning-gpu]\nunit、bundle 不启动 Chromium；默认运行 unit/bundle/svg/gpu。MERA_QA_BUNDLE 指定冻结的离线包；sim-js 另需 MERA_QA_BASELINE。tuning-baseline 只记录旧包的真实重抓，不把已知失败当作新候选通过。');
     if (!outputArg) process.exitCode = 1;
     return;
   }
@@ -860,7 +1240,7 @@ async function main() {
     console.log(`${row.ok ? 'PASS' : 'FAIL'} ${name}${row.ok ? '' : ` | ${row.error.split('\n')[0]}`}`);
     return row.ok;
   };
-  const anyBrowser = selection.some(k => k === 'svg' || k === 'gpu' || k === 'sim-js');
+  const anyBrowser = selection.some(k => k === 'svg' || k === 'gpu' || k === 'sim-js' || k.startsWith('tuning-'));
   try {
     if (selection.includes('unit')) await runUnit(record);
     if (selection.includes('bundle') || anyBrowser) {
@@ -874,6 +1254,7 @@ async function main() {
         report.chromium = browser.version();
         for (const backend of ['svg', 'gpu']) if (selection.includes(backend)) await browserCases(browser, backend, bundle, output, record);
         if (selection.includes('sim-js')) await compareSimulation(browser, bundle, path.resolve(process.env.MERA_QA_BASELINE), record);
+        for (const mode of selection.filter(k => k.startsWith('tuning-'))) await tuningCases(browser, mode, bundle, output, record);
       } finally { await browser.close(); }
     }
   } catch (error) { report.error = error.stack; }

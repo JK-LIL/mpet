@@ -105,7 +105,10 @@ export function createGPUExpression(manifest, images) {
       // 口鼻图集已在 face 绘制；复用其后、眼睛前的槽位做 source-over 腮红。
       if (item.id !== 'face-pout' || !(mood.pawBlush > 0)) return SKIP;
       const face = items.find(layer => layer.id === 'face');
-      return {frames: [{gpu: blush, alpha: unit(mood.pawBlush)}], affine: headPose(face?.mesh, forceStatic)};
+      const alpha = unit(mood.pawBlush);
+      const warm = unit(mood.pawShyMarks ?? 0);
+      const frames = collect([blush.hot, blush.warm], [[0, alpha * (1 - warm)], [1, alpha * warm]]);
+      return {frames, affine: headPose(face?.mesh, forceStatic)};
     }
     const face = items.find(layer => layer.id === 'face');
     const faceMix = Math.max(smooth(mood.poutFace ?? 0), unit(P.expressionPreview ?? 0));
