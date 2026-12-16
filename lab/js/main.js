@@ -11,6 +11,8 @@ import {createGPURenderer} from './gpu-render.js';
 import {createGPUExpression} from './gpu-expression.js';
 import {loadGPUAssets} from './gpu-assets.js';
 import {Reactions, TailDodge, TailRub} from './reactions.js';
+import {PawReaction, PAW_PULL_LIMITS} from './paw-reactions.js';
+import {resolvePawExpression} from './paw-expression.js';
 
 const W = 1280;
 const H = 900;
@@ -25,7 +27,7 @@ const DEBUG = {
   mesh: QS.has('mesh'),       // 显示网格
   info: QS.has('info'),       // HUD 里打印诊断数字
   only: QS.get('only'),       // 只画某个部件（定位串图层用）
-  probe: QS.get('probe'),     // press / drag / release：脚本化摸头，出确定性截图
+  probe: QS.get('probe'),     // press / drag / release 或 paw-pet / paw-pull / paw-release 等确定性探针
   steps: parseInt(QS.get('steps') || '90', 10),
   hide: QS.get('hide'),       // ?hide=chest-ruff,face —— 验证图层拆分
   px: QS.has('px') ? parseFloat(QS.get('px')) : null,
@@ -105,6 +107,7 @@ const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H, availW: W};
 
 function fitCamera() {
   if (!scene) return;
+  if (pawSide) endContact(true);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   // 舞台 SVG 可能由渲染器做 CSS 合成，输入坐标基准取无变换容器。
   const rect = stageRect = workspace.getBoundingClientRect();
@@ -177,8 +180,20 @@ let quality = 1; // 网格密度倍率：越小越精细也越慢
 const reactions = new Reactions();
 const tailDodge = new TailDodge();
 const tailRub = new TailRub();
+const pawReaction = new PawReaction();
+const PAW_SPLIT_X = 364;
 let tailItem = null;
+let pawItem = null;
+let pawHitBounds = null;
+let pawSide = null; // 按下时锁定的原稿侧；不随指针越过中线而改变
+let pawContact = false;
 let poutHold = 0;
+
+function bindInteractionItems() {
+  tailItem = scene.items.find(it => it.id === 'tail');
+  pawItem = scene.items.find(it => it.id === 'limbs') ?? null;
+  cachePawHitBounds();
+}
 
 function resetTail() {
   if (tailItem) tailDodge.clear(tailItem.mesh);
@@ -423,8 +438,8 @@ function partAlphaAt(part, x, y) {
 
 const EXPRESSION_PARTS = new Set(['face', 'face-pout', 'eyes-open', 'eyes-pout', 'eyes-closed']);
 
-/** 用尾巴物理网格把变形后的坐标映射回原始命中掩码。 */
-function warpedTailAlpha(it, x, y) {
+/** 回查网格三角形；返回原稿 X，既能检测透明度，也能锁定变形前的左右脚。 */
+function warpedRestX(it, x, y, paw = false) {
   const {parts, triangles} = it.mesh;
   for (const {a, b, c} of triangles) {
     const p = parts[a];
@@ -443,35 +458,80 @@ function warpedTailAlpha(it, x, y) {
     if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
     const rx = p.ox + s * (q.ox - p.ox) + t * (r.ox - p.ox);
     const ry = p.oy + s * (q.oy - p.oy) + t * (r.oy - p.oy);
-    const alpha = partAlphaAt(it.part, rx, ry);
-    if (alpha > 24) return alpha;
+    if (partAlphaAt(it.part, rx, ry) > 24 && (!paw || pawUnderside(rx, ry))) return rx;
   }
-  return 0;
+  return null;
 }
 
-/** 从上到下找最上层、在触点处真的有颜料的部件 */
-function hitTestAt(x, y, aboveTail = false) {
+// limbs 的 alpha 也包含落地柔影和上沿毛口。抓取只认露出的爪掌/脚趾。
+function pawUnderside(x, y) {
+  const dx = (Math.min(x, PAW_SPLIT_X * 2 - x) - PAW_SPLIT_X) / 1.042 + 90;
+  const dy = (y - 789) / 1.048 + 30;
+  // 反解左脚的 -5°，右脚先镜像回左脚。
+  const u = 0.9962 * dx - 0.0872 * dy;
+  const v = 0.0872 * dx + 0.9962 * dy;
+  return Math.abs(u) <= 68 && v >= -38 && v <= 32 && (
+    (u / 60) ** 2 + ((v + 10) / 35) ** 2 <= 1 ||
+    ((u + 37) / 26) ** 2 + ((v - 3) / 26) ** 2 <= 1 ||
+    ((u - 38) / 27) ** 2 + ((v - 1) / 26) ** 2 <= 1 ||
+    (u / 29) ** 2 + ((v - 6) / 26) ** 2 <= 1
+  );
+}
+
+function cachePawHitBounds() {
+  if (!pawItem) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const {x, y} of pawItem.mesh.parts) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  pawHitBounds = {minX, minY, maxX, maxY};
+}
+
+/** 从上到下找最上层、在触点处真的有颜料的部件。脚交互另取原稿侧别。 */
+function hitTestAt(x, y, aboveTail = false, pawHit = null) {
   if (!scene) return null;
+  if (pawHit && (!pawItem || !isVisible(pawItem) || (!DEBUG.static && pawHitBounds &&
+      (x < pawHitBounds.minX || x > pawHitBounds.maxX || y < pawHitBounds.minY || y > pawHitBounds.maxY)))) return null;
   let eyeFx;
   let expressionAlpha;
-  const atlasArgs = activeRenderer === 'gpu' && gpuExpression
-    ? {items: scene.items, only: DEBUG.only, forceStatic: DEBUG.static, mood, P}
-    : null;
+  let expressionMood;
+  let atlasArgs;
   for (let i = scene.items.length - 1; i >= 0; i--) {
     const it = scene.items[i];
     if (aboveTail && it.id === 'tail') break;
     if (!isVisible(it) || !it.part?.hit || it.id === 'shadow') continue;
+    if (it.id === 'limbs') {
+      if (!DEBUG.static && pawHitBounds &&
+          (x < pawHitBounds.minX || x > pawHitBounds.maxX || y < pawHitBounds.minY || y > pawHitBounds.maxY)) continue;
+      const rx = it.mesh && !DEBUG.static ? warpedRestX(it, x, y, true)
+        : partAlphaAt(it.part, x, y) > 24 && pawUnderside(x, y) ? x : null;
+      if (rx !== null) {
+        if (pawHit) pawHit.side = rx < PAW_SPLIT_X ? 'left' : 'right';
+        return it;
+      }
+      if (pawHit) return null;
+      continue;
+    }
     if (it.id === 'tail' && it.mesh && !DEBUG.static) {
-      if (warpedTailAlpha(it, x, y) > 24) return it;
+      if (warpedRestX(it, x, y) !== null) return it;
       continue;
     }
     let rx = x;
     let ry = y;
     if (EXPRESSION_PARTS.has(it.id)) {
-      eyeFx ??= eyeRenderState();
+      if (!eyeFx) {
+        expressionMood = renderMood();
+        eyeFx = eyeRenderState(expressionMood);
+        if (activeRenderer === 'gpu' && gpuExpression) {
+          atlasArgs = {items: scene.items, only: DEBUG.only, forceStatic: DEBUG.static, mood: expressionMood, P};
+        }
+      }
       const affine = atlasArgs && gpuExpression.affineForHit(it, atlasArgs);
       const alpha = atlasArgs && !affine
-        ? (expressionAlpha ??= gpuExpressionAlpha(scene.items, eyeFx.alpha))
+        ? (expressionAlpha ??= gpuExpressionAlpha(scene.items, eyeFx.alpha, expressionMood))
         : eyeFx.alpha;
       if (alpha[it.id] <= 0.003) continue;
       if (affine) {
@@ -548,7 +608,18 @@ function findZoneAt(x, y) {
   return 'none';
 }
 
+function pawSideAt(x, y) {
+  const hit = {};
+  hitTestAt(x, y, false, hit);
+  return hit.side ?? null;
+}
+
 function updatePointerZone() {
+  if (pawSide) {
+    // 抓住某只脚后，路过头、尾、另一只脚都不转交这根手指。
+    pointer.zone = 'paw';
+    return;
+  }
   if (!scene || !pointer.active) {
     pointer.zone = 'none';
     return;
@@ -622,7 +693,8 @@ function updateMood(dt, expressionDt) {
   // 在 clear 移除上一帧躲避形变以前，按画面上的尾巴位置跟踪手指。
   const tailVisible = tailItem && isVisible(tailItem);
   const contact = tailScale > 0 && tailVisible && pointer.active && zone === 'tail';
-  const alert = tailItem ? tailDodge.track(tailItem, pointer, dt, tailViewport(),
+  const tailPointer = pawSide ? {...pointer, active: false} : pointer;
+  const alert = tailItem ? tailDodge.track(tailItem, tailPointer, dt, tailViewport(),
     tailVisible ? tailScale : 0, contact, tailContactAt, tailOccludedAt) : 0;
   mood.tail += (alert - mood.tail) * (1 - Math.exp(-dt * (alert > mood.tail ? 15 : 7)));
   mood.tailAmt = mood.tail * tailScale;
@@ -731,15 +803,17 @@ function tailContactAt(x, y) {
 
 let newContact = false;
 
-function onDown(e) {
-  if (!assetLoading.hidden || pointer.id !== null || (e.target !== workspace && !stage.contains(e.target))) return;
-  const w = toWorld(e);
-  if (!w) return;
-  pointer.id = e.pointerId;
+function pawWorldPerCss() {
+  return cam.cw / ((stageRect?.width || W) * cam.s * breathScale);
+}
+
+function beginContact(w, cx, cy, time) {
   newContact = true;
-  workspace.setPointerCapture?.(e.pointerId);
   tailRub.reset();
-  sampleTailRub(e.clientX, e.clientY, e.timeStamp / 1000, tailContactAt(w.x, w.y));
+  pawSide = pawSideAt(w.x, w.y);
+  pawContact = !!pawSide;
+  if (pawSide) pawReaction.begin({x: w.x, y: w.y, cx, cy, side: pawSide, worldPerCss: pawWorldPerCss()});
+  else sampleTailRub(cx, cy, time, tailContactAt(w.x, w.y));
   pointer.x = pointer.px = w.x;
   pointer.y = pointer.py = w.y;
   pointer.active = true;
@@ -749,9 +823,24 @@ function onDown(e) {
   pointer.eventSpeed = 0;
   pointer.lastEventT = 0;
   pointer.lastMoveT = performance.now();
-  pointer.lastCX = e.clientX;
-  pointer.lastCY = e.clientY;
-  pointer.zone = 'none';
+  pointer.lastCX = cx;
+  pointer.lastCY = cy;
+  pointer.zone = pawSide ? 'paw' : 'none';
+}
+
+function movePaw(w, cx, cy) {
+  pawContact = pawSideAt(w.x, w.y) === pawSide;
+  pawReaction.move({x: w.x, y: w.y, cx, cy, worldPerCss: pawWorldPerCss(), onPaw: pawContact});
+}
+
+function onDown(e) {
+  if (!assetLoading.hidden || pointer.id !== null || e.button !== 0 ||
+      (e.target !== workspace && !stage.contains(e.target))) return;
+  const w = toWorld(e);
+  if (!w) return;
+  pointer.id = e.pointerId;
+  try { workspace.setPointerCapture?.(e.pointerId); } catch {}
+  beginContact(w, e.clientX, e.clientY, e.timeStamp / 1000);
   state.autoPet = false;
   toggleState.btnAuto = false;
   syncToggles();
@@ -766,11 +855,12 @@ function onMove(e) {
   if (!w) return;
   const now = performance.now();
   if (pointer.active) {
-    if ((P.tailPet ?? 1) > 0 && tailItem && isVisible(tailItem)) {
+    if (pawSide || ((P.tailPet ?? 1) > 0 && tailItem && isVisible(tailItem))) {
       const samples = e.getCoalescedEvents?.();
       for (const sample of samples?.length ? samples : [e]) {
         const point = sample === e ? w : toWorld(sample);
-        sampleTailRub(sample.clientX, sample.clientY, sample.timeStamp / 1000, tailContactAt(point.x, point.y));
+        if (pawSide) movePaw(point, sample.clientX, sample.clientY);
+        else sampleTailRub(sample.clientX, sample.clientY, sample.timeStamp / 1000, tailContactAt(point.x, point.y));
       }
     }
     pointer.px = pointer.x;
@@ -792,10 +882,21 @@ function onMove(e) {
   pointer.y = w.y;
 }
 
-function onUp(e) {
-  if (e.pointerId !== pointer.id) return;
+function endContact(cancel = false) {
+  const id = pointer.id;
   pointer.id = null;
   tailRub.reset();
+  if (cancel) {
+    pawReaction.reset();
+    cachePawHitBounds();
+    pointer.press = pointer.vx = pointer.vy = pointer.cssSpeed = 0;
+    mood.speed = mood.cssSpeed = 0;
+  } else if (pawSide) {
+    pawReaction.release();
+  }
+  pawSide = null;
+  pawContact = false;
+  newContact = false;
   pointer.active = false;
   pointer.dragging = false;
   pointer.targetPress = 0;
@@ -804,19 +905,37 @@ function onUp(e) {
   pointer.eventSpeed = 0;
   pointer.lastEventT = 0;
   pointer.lastMoveT = 0;
-  try {
-    workspace.releasePointerCapture?.(e.pointerId);
-  } catch {}
+  if (id !== null) {
+    try { workspace.releasePointerCapture?.(id); } catch {}
+  }
+}
+
+function onUp(e) {
+  if (e.pointerId === pointer.id) endContact();
+}
+
+function onCancel(e) {
+  if (e.pointerId === pointer.id) endContact(true);
+}
+
+function interruptInteraction() {
+  state.autoPet = toggleState.btnAuto = false;
+  endContact(true);
+  syncToggles();
 }
 
 workspace.addEventListener('pointerdown', onDown);
 workspace.addEventListener('pointermove', onMove);
-workspace.addEventListener('lostpointercapture', onUp);
+workspace.addEventListener('lostpointercapture', onCancel);
 workspace.addEventListener('contextmenu', (e) => {
   if (e.target === workspace || stage.contains(e.target)) e.preventDefault();
 });
 window.addEventListener('pointerup', onUp);
-window.addEventListener('pointercancel', onUp);
+window.addEventListener('pointercancel', onCancel);
+window.addEventListener('blur', interruptInteraction);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) interruptInteraction();
+});
 
 /* ------------------------------------------------------------------ */
 /* 主循环                                                              */
@@ -926,8 +1045,18 @@ function simulate(dt, expressionDt = dt) {
 
   if (!scene) return;
 
+  if (pawSide && pointer.id !== null) {
+    // 呼吸或相机移动时，仍从当前真实触点反投影，不把场景移动当成手势。
+    const w = toWorld({clientX: pointer.lastCX, clientY: pointer.lastCY});
+    if (w) {
+      pointer.x = w.x;
+      pointer.y = w.y;
+    }
+  }
   updatePointerMotion(dt);
   updatePointerZone();
+  if (pawSide) pawContact = pawSideAt(pointer.x, pointer.y) === pawSide;
+  if (pawItem) pawReaction.update(expressionDt, {onPaw: pawContact});
   updateMood(dt, expressionDt);
   updateHeadPose(dt);
 
@@ -948,6 +1077,7 @@ function simulate(dt, expressionDt = dt) {
   let lastPointer = null;
 
   if (tailItem) tailDodge.clear(tailItem.mesh);
+  if (pawItem) pawReaction.clear(pawItem.mesh);
   const rubPointer = (P.tailPet ?? 1) > 0 && (pointer.zone === 'tail' || tailDodge.amount > 0.03);
   for (let s = 0; s < sub; s++) {
     pointer.vx = vx;
@@ -974,12 +1104,13 @@ function simulate(dt, expressionDt = dt) {
       onHead: HEAD_ZONES.has(pointer.zone),
       inX,
       inY,
-      active: pointer.active,
+      active: pointer.active && !pawSide,
     };
 
     for (const it of scene.items) {
       if (!it.dynamic) continue;
-      it.mesh.step(h, P, it.id === 'tail' && rubPointer ? null : livePointer);
+      // 爪子由独立的果冻弹簧驱动，不把拉力送进通用按压/拖动。
+      it.mesh.step(h, P, pawSide || (it.id === 'tail' && rubPointer) ? null : livePointer);
     }
 
     lastPointer = livePointer;
@@ -988,6 +1119,11 @@ function simulate(dt, expressionDt = dt) {
   // 性格反应一帧一次（以前写在子步里，相当于用力翻倍）
   if (lastPointer) reactions.update({items: scene.items, pointer: lastPointer, dt, P, mood});
   if (tailItem) tailDodge.update(tailItem.mesh, dt);
+  if (pawItem) {
+    // 松手后仍施加独立弹簧，直到越过零点的回摆自然停稳。
+    pawReaction.apply(pawItem.mesh, dt);
+    cachePawHitBounds();
+  }
 
   pointer.px = pointer.x;
   pointer.py = pointer.y;
@@ -996,8 +1132,22 @@ function simulate(dt, expressionDt = dt) {
 let updateMs = 0;
 let probeResult = '';
 
-/** 同一组闭眼线稿接管尾巴眨眼和快摸闭眼，两个睁眼图层只会显示一个。 */
-function eyeRenderState() {
+function renderMood() {
+  return resolvePawExpression(mood, pawReaction, {headContact: pointer.active && HEAD_ZONES.has(pointer.zone)});
+}
+
+/** 同一组闭眼线稿接管眨眼和享受闭眼，两个睁眼图层只会显示一个。 */
+function pawSnapshot() {
+  const diagnostics = Object.freeze({...pawReaction.diagnostics});
+  const {eyes, poutFace, poutEyes, poutBlink, pawBlush = 0, pawClosure = 0, pawAnger = 0} = renderMood();
+  return Object.freeze({
+    ...diagnostics, capturedSide: pawSide, inContact: pawContact, diagnostics,
+    thresholds: PAW_PULL_LIMITS,
+    expression: Object.freeze({eyes, poutFace, poutEyes, poutBlink, pawBlush, pawClosure, pawAnger}),
+  });
+}
+
+function eyeRenderState(mood = renderMood()) {
   const tailClosure = smooth(mood.poutBlink);
   const c = Math.max(mood.eyes, tailClosure);
   // 尾巴眨眼向稍低的位置合拢。快摸闭眼接管时连续回到原来的闭眼中心。
@@ -1033,7 +1183,7 @@ function isVisible(it) {
 }
 
 /** 当图集退回独立纹理时，和 SVG 使用同一套图层透明度规则。 */
-function gpuExpressionAlpha(items, alpha) {
+function gpuExpressionAlpha(items, alpha, mood) {
   const shown = id => items.some(it => it.id === id && isVisible(it));
   const face = shown('face');
   const pout = shown('face-pout');
@@ -1106,7 +1256,7 @@ function showAssetLoading() {
   assetLoading.hidden = false;
   skipGPUButton.hidden = false;
   loadingControls.forEach(control => { control.inert = true; });
-  if (pointer.id !== null) onUp({pointerId: pointer.id});
+  interruptInteraction();
   stopFrameSample('已暂停，进入互动后可重新采样');
   skipGPUButton.focus({preventScroll: true});
 }
@@ -1249,7 +1399,8 @@ function render(now = performance.now()) {
   const t0 = performance.now();
   const pv = breathPivot();
   const items = scene.items;
-  const eyeFx = eyeRenderState();
+  const expressionMood = renderMood();
+  const eyeFx = eyeRenderState(expressionMood);
   const args = {
     items,
     only: DEBUG.only,
@@ -1261,7 +1412,7 @@ function render(now = performance.now()) {
     motion,
     alpha: eyeFx.alpha,
     squash: eyeFx.squash,
-    mood,
+    mood: expressionMood,
     P,
     quality,
     expression: gpuExpression,
@@ -1269,7 +1420,7 @@ function render(now = performance.now()) {
   let drawnByGPU = false;
   if (allowsWebGL() && !gpuFailure && gpuPreparedItems === items && gpuRenderer?.diagnostics.ready) {
     try {
-      drawnByGPU = gpuRenderer.render({...args, alpha: gpuExpressionAlpha(items, args.alpha)});
+      drawnByGPU = gpuRenderer.render({...args, alpha: gpuExpressionAlpha(items, args.alpha, expressionMood)});
       if (!drawnByGPU && !gpuRenderer.diagnostics.contextLost) gpuFailure = 'WebGL2 没有绘制画面';
     } catch (error) {
       gpuFailure = error.message || String(error);
@@ -1543,6 +1694,13 @@ function buildLayerPanel() {
     cb.disabled = !!DEBUG.only && it.id !== DEBUG.only;
     cb.addEventListener('change', () => {
       it.visible = cb.checked;
+      if (it === pawItem && !it.visible) {
+        if (pawSide) endContact(true);
+        else {
+          pawReaction.reset();
+          cachePawHitBounds();
+        }
+      }
     });
     const dot = document.createElement('i');
     dot.style.background = LAYER_COLORS[it.id] || '#ccc';
@@ -1616,6 +1774,7 @@ function wireButtons() {
 
   const autoBtn = document.getElementById('btnAuto');
   autoBtn.addEventListener('click', () => {
+    if (pointer.id !== null || pawSide) return;
     state.autoPet = !state.autoPet;
     toggleState.btnAuto = state.autoPet;
     if (!state.autoPet) {
@@ -1627,6 +1786,7 @@ function wireButtons() {
   });
 
   document.getElementById('btnReset').addEventListener('click', () => {
+    interruptInteraction();
     for (const key of ['expressionPreview', 'eyePreview']) {
       const input = panel.querySelector(`[data-param="${key}"]`);
       input.value = DEFAULTS[key];
@@ -1634,6 +1794,7 @@ function wireButtons() {
     }
     resetMood();
     for (const it of scene.items) if (it.dynamic) it.mesh.reset();
+    cachePawHitBounds();
     reactions.reset();
     resetHeadPose();
   });
@@ -1645,11 +1806,12 @@ function wireButtons() {
   const q = document.getElementById('quality');
   if (q) {
     q.addEventListener('change', () => {
+      interruptInteraction();
       quality = parseFloat(q.value);
       svgRenderer.clear();
       resetTail();
       scene = buildScene(allParts, P, quality);
-      tailItem = scene.items.find((it) => it.id === 'tail');
+      bindInteractionItems();
       applyDebugVisibility();
       fitCamera();
       buildLayerPanel();
@@ -1762,7 +1924,7 @@ async function boot() {
     ? {...part, group: part.group.cloneNode(true), defs: part.defs.cloneNode(true)}
     : part);
   scene = buildScene(parts, P, quality);
-  tailItem = scene.items.find((it) => it.id === 'tail');
+  bindInteractionItems();
   applyDebugVisibility();
 
   buildPanel();
@@ -1783,9 +1945,10 @@ async function boot() {
       get gpuRenderer() { return gpuRenderer; },
       get assetLoading() { return !assetLoading.hidden; },
       get assetLoadState() { return Object.freeze({active: !assetLoading.hidden, ...assetLoadStats}); },
-      get gpuAtlasSizes() { return gpuExpression?.textures.map(({image}) => ({width: image.width, height: image.height})) ?? []; },
+      get gpuAtlasSizes() { return gpuExpression?.atlasTextures.map(({image}) => ({width: image.width, height: image.height})) ?? []; },
+      get paw() { return pawSnapshot(); },
       simulate, render, updateBreath, fingerRadius, svgRenderer,
-      tailDodge, tailRub, hitTestAt, findZoneAt, eyeRenderState,
+      tailDodge, tailRub, hitTestAt, findZoneAt, pawSideAt, eyeRenderState,
     };
   }
 
@@ -1827,9 +1990,42 @@ function tailProbePath(x, y) {
   return best;
 }
 
-/** 脚本化摸头：不靠人手，用固定步数推进物理，出可复现的截图 */
+/** 双脚探针复用实际按下、移动、放手和逐帧命中/变形，不直接设置表情。 */
+function runPawProbe(mode, steps, dt) {
+  const x = DEBUG.px ?? 269;
+  const y = DEBUG.py ?? 750;
+  const scale = pawWorldPerCss();
+  beginContact({x, y}, x / scale, y / scale, 0);
+  if (!pawSide) {
+    endContact(true);
+    probeResult = '脚部探针：起点未命中可见脚掌';
+    return;
+  }
+  const outward = pawSide === 'left' ? -1 : 1;
+  for (let i = 1; i <= steps; i++) {
+    const t = Math.min(1, i / 9);
+    const dx = mode === 'paw-pet' ? Math.min(12, 12 * scale) * Math.sin(i * 0.26) : outward * Math.max(34, 30 * scale) * t;
+    const dy = mode === 'paw-pet' ? Math.min(5, 5 * scale) * Math.sin(i * 0.18) : Math.max(126, 54 * scale) * t;
+    const w = {x: x + dx, y: y + dy};
+    movePaw(w, w.x / scale, w.y / scale);
+    pointer.x = w.x;
+    pointer.y = w.y;
+    simulate(dt);
+  }
+  if (mode === 'paw-release') {
+    endContact();
+    const release = clamp(parseInt(QS.get('release') ?? '14', 10) || 0, 0, 600);
+    for (let i = 0; i < release; i++) simulate(dt);
+  }
+}
+
+/** 脚本化触摸：不靠人手，用固定步数推进物理，出可复现的截图。 */
 function runProbe(mode, steps) {
   const dt = 1 / 60;
+  if (mode === 'paw-pet' || mode === 'paw-pull' || mode === 'paw-release') {
+    runPawProbe(mode, steps, dt);
+    return;
+  }
   const cx = DEBUG.px ?? 380;
   const cy = DEBUG.py ?? 300;
   const wantsPointer =

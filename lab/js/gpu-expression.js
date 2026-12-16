@@ -1,4 +1,5 @@
 import {sampleDisp} from './scene.js';
+import {pawBlushTexture} from './paw-expression.js';
 
 const FACE_PARTS = ['face', 'face-pout'];
 const EYE_PARTS = ['eyes-open', 'eyes-pout', 'eyes-closed'];
@@ -96,10 +97,16 @@ export function createGPUExpression(manifest, images) {
     return headPose(face?.mesh, forceStatic);
   }
 
+  const blush = pawBlushTexture();
   function expression(item, {items, mood = {}, P = {}, only, forceStatic = false} = {}) {
     const ids = activeTrack(item, items, only);
     if (!ids) return undefined;
-    if (item.id !== ids[0]) return SKIP;
+    if (item.id !== ids[0]) {
+      // 口鼻图集已在 face 绘制；复用其后、眼睛前的槽位做 source-over 腮红。
+      if (item.id !== 'face-pout' || !(mood.pawBlush > 0)) return SKIP;
+      const face = items.find(layer => layer.id === 'face');
+      return {frames: [{gpu: blush, alpha: unit(mood.pawBlush)}], affine: headPose(face?.mesh, forceStatic)};
+    }
     const face = items.find(layer => layer.id === 'face');
     const faceMix = Math.max(smooth(mood.poutFace ?? 0), unit(P.expressionPreview ?? 0));
     const f = interval(axes.face, faceMix);
@@ -117,7 +124,8 @@ export function createGPUExpression(manifest, images) {
     return {frames: collect(eyeFrames, pairs), affine};
   }
 
-  expression.textures = textures;
+  expression.atlasTextures = textures;
+  expression.textures = [...textures, blush];
   expression.affineForHit = affineForHit;
   return expression;
 }

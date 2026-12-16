@@ -1,5 +1,6 @@
 import {sampleDisp} from './scene.js';
 import {clamp} from './util.js';
+import {bindPawBlush} from './paw-expression.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const PARTS = ['face', 'face-pout', 'eyes-open', 'eyes-pout', 'eyes-closed'];
@@ -191,6 +192,7 @@ function bindMouth(face, pout) {
   const poutShineStroke = basis(poutShine, 'stroke');
 
   return {
+    overlay,
     update(t, pose, showFace, showPout) {
       const showOverlay = showFace;
       transform(overlay, pose);
@@ -410,6 +412,7 @@ export function bindExpression(items) {
   const angry = layers['eyes-pout']?.group;
   const closed = layers['eyes-closed']?.group;
   const mouth = bindMouth(face, pout);
+  const pawBlush = face && pout && bindPawBlush(mouth?.overlay ?? pout);
   const eyes = [0, 1].map((i) => {
     const openEye = eyeNode(open, i);
     const poutEye = eyeNode(angry, i, true);
@@ -468,9 +471,13 @@ export function bindExpression(items) {
         }
         opacity(group, a);
       }
-      mouth?.update(faceMix, affine(layers.face?.item, 364, 548, forceStatic), showFace, showPout);
+      const mouthPose = affine(layers.face?.item, 364, 548, forceStatic);
+      mouth?.update(faceMix, mouthPose, showFace, showPout);
+      const blushAlpha = showFace && showPout && !only ? mood.pawBlush : 0;
+      pawBlush?.update(blushAlpha, mouthPose);
     },
     destroy() {
+      pawBlush?.destroy();
       mouth?.destroy();
       for (const eye of eyes) {
         eye.brow(0);

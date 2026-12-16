@@ -1,0 +1,84 @@
+{
+  "candidate": {
+    "file": "dist/mera-lab.html",
+    "sha256": "7f411957007f4799037e369f3f4697c835c9b3a74cdb15b6a81aff2bd9f09e8a",
+    "bytes": 1190973,
+    "httpRequests": 0,
+    "embeddedPng": false
+  },
+  "result": {
+    "pass": 47,
+    "fail": 0,
+    "suite": { "pureNode": 20, "offlinePackage": 1, "svg": 14, "webgl2": 11, "fixedStepTiming": 1 },
+    "aggregation": "按相同候选 SHA 和用例名合并最终有效结果；SVG 左右 pull 从过滤补测取得，其他条目以主测试为准。WebGL2 为启动 1 项加启动后 10 项。原始主报告并非全 PASS。",
+    "scope": [
+      "左右脚轻抚享受与羞红，短距快速摩擦不触发怒，CSS 与世界双门槛及急拉",
+      "真实命中、离开脚趾仍捕获原侧、普通释放、可信 cancel、隐藏/重建/重置/blur 清理、头尾回归",
+      "实际网格：根移动小、趾拉伸大、另一脚独立；释放过冲与衰减；无非有限值或有向面积翻转",
+      "SVG 腮红节点及 WebGL2 腮红 framebuffer 增量；重复表情解析不写回原 mood"
+    ]
+  },
+  "environment": {
+    "chromium": "153.0.8010.12",
+    "mode": "Android PRoot 容器无头 Chromium，单浏览器串行，390×844 CSS px、DPR 2、移动触摸模拟、file:// 离线",
+    "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "limits": "软件 GL 非实体 GPU；rAF 样本不是屏幕呈现帧，未做硬件 120 FPS 验证。"
+  },
+  "trustedTouch": {
+    "method": "每页同一 CDP 会话发送触摸；先用实际可见网格命中确认起点，记录 isTrusted、pointerId、捕获、事件及 rAF；不注入产品触摸状态。",
+    "shortFastAtZoom": {
+      "zoom": 1.15,
+      "maxRadiusCssPx": 18,
+      "pathLengthCssPx": 396,
+      "meanRafIntervalMs": { "svg": 54.02, "webgl2": 120.12 },
+      "angerTriggered": false
+    },
+    "nodeMatrix": "20/60/144 Hz 与 1/2.5/4 世界单位/CSS px 的双门槛；0.7/1/1.8 三档左右真实 buildScene 网格；表情解析 100 次不写回原 mood。"
+  },
+  "jelly": {
+    "sample": "实际 limbs 网格脚趾 Y 相对同侧根、扣除待机基线；单位为世界坐标。",
+    "realtimeFirstOffsets": { "svgLeft": [71.24, 57.99, 39.29, 17.92], "svgRight": [71.24, 58.09, 39.42, 18.05], "gpuLeft": [-20.88, -26.51, 20.62, 8.29], "gpuRight": [-26.50, -18.44, 23.28, -4.52] },
+    "realtimeLimits": "四条轨迹均观测到过零；两条软件 GPU 轨迹的第一个可观察 rAF 已在负向，未采到首个正向瓣。",
+    "fixedStepFirstThreeExtrema": { "svgLeft": [46.16, -26.22, 14.71], "svgRight": [57.95, -26.52, 18.20], "gpuLeft": [70.86, -26.52, 23.40], "gpuRight": [71.15, -26.51, 23.58] },
+    "fixedStepMethod": "另一次可信拉脚后，冻结 rAF 模拟但保留真实 pointerup；以 1/60 秒推进原 simulate、分别渲染。四条固定步轨迹均正→负→正衰减，约 3 秒后的测得残余为 0；释放截图不是实际呈现帧。"
+  },
+  "expressionAndGraphics": {
+    "frozenPet": "左右、两后端均在实际轻抚且 eyes=pawClosure=1、poutFace=poutBlink=0 时冻结模拟再截图，未修改 mood；确认无紫虹膜或白高光残留。",
+    "petBlush": { "svgLeft": 0.408, "svgRight": 0.408, "gpuLeft": 0.402, "gpuRight": 0.393 },
+    "pullBlush": 0.88,
+    "gpuBlushFramebufferMaxChannelDelta": { "petLeft": 24, "petRight": 23, "pullLeft": 40, "pullRight": 40 },
+    "canvasCountsAfterBootAndAfterInteraction": { "svg": { "createCanvas": [0, 0], "getContext": [0, 0] }, "webgl2": { "createCanvas": [31, 31], "getContext": [33, 33] } },
+    "runtimeGeneration": { "svgCount": 0, "gpuCount": 1, "gpuDone": 632, "gpuTotal": 632, "gpuDurationMs": 28204.4 },
+    "gpuRestore": "强拉时丢失上下文，SVG 保持抓脚并随可信移动改变网格；恢复保持同一 canvas、scene、limbs mesh，恢复计数 0→1，纹理 generationCount 保持 1。"
+  },
+  "independentStartupRegression": {
+    "pass": 6,
+    "fail": 0,
+    "cases": ["bundle", "generate", "auto", "svg", "skip", "failure"],
+    "rawReport": "/tmp/mera-paw-7f411957-startup/report.json",
+    "progress": "632/632",
+    "loadingOverlayMs": 23035,
+    "generationCountBeforeAndAfterRestore": [1, 1],
+    "note": "Lead 用同一 SHA 独立运行，未计入上述 47 项脚互动专项统计。"
+  },
+  "simulationTiming": {
+    "baselineCommit": "b6f7213",
+    "baselineSha256": "e4f154ccad1136f5299c8242241b088ea80f96caa1a3ce8c7506491eb3209337",
+    "meanMs": { "idle": [2.207, 2.189], "sameInputAtPaw": [2.967, 2.713] },
+    "p95Ms": { "idle": [3.0, 3.1], "sameInputAtPaw": [4.8, 7.2] },
+    "limits": "基线→候选，同一无头环境固定 60 Hz dt，40 步预热后取 100 步；旧版同位置输入无专门抓脚。只测模拟 JS，不含 DOM、GPU、光栅或帧率。均值未见大幅回归，拉脚 P95 单轮有上浮，不能推断尾延迟改善。"
+  },
+  "testCorrections": [
+    "SVG 腮红 transform=空字符串是恒等变换，不以此判未绘制。",
+    "快速短摩擦改为先固定 1.15× 缩放，再新开真实触摸并确保 CDP 产生实际 move；先前脚本在同一触点进行中切镜头不作为用户路径结论。",
+    "软件 GPU 的真实 rAF 不能确保采到释放正向首瓣，报告分别保留墙钟轨迹和固定步证据；SVG 拉脚在 phase=idle 后独立读基线，避免上一手势尚处于 rebound。",
+    "未冻结的截图可能比读状态晚多个渲染回调，停摸已自然睁眼；固定同姿态重画后两后端均正确全闭眼。"
+  ],
+  "reproduce": {
+    "script": "tools/check-paw-interaction.cjs",
+    "command": "MERA_QA_BASELINE=/tmp/paw-baseline.html node tools/check-paw-interaction.cjs /tmp/paw-verify unit bundle svg gpu sim-js",
+    "mainReport": "/tmp/mera-paw-7f411957-final.8Jlewpnx/report.json",
+    "svgPullRerun": "/tmp/mera-paw-7f411957-svgpull.QDmdetPd/report.json",
+    "screenshotPattern": "主报告目录的 {svg,gpu}-{idle,pet-left,pet-right,pull-left,pull-right}.png；释放按后端分别取两份报告目录的 {svg,gpu}-release-{left,right}-{stretch,overshoot,return,settled}.png。SVG 两条拉脚以过滤补测为准。"
+  }
+}
