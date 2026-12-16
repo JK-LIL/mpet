@@ -173,16 +173,15 @@ function fitCamera() {
     : 0;
 
   const availW = cam.availW = cam.cw - panelW;
-  // 头像嵌入由宿主裁成圆形：按外接圆而非正方形取景，避免尾巴和耳尖被圆角裁掉。
+  // 头像嵌入由宿主裁成圆形。静态占位图把角色铺到直径的约 93%，这里用同样的方形取景，
+  // 占位图切到 WebView 时大小保持一致（外接圆取景会把角色缩到约七成，出现明显缩小）。
   const fitW = EMBED_AVATAR ? cam.cw : availW;
-  const s = EMBED_AVATAR
-    ? Math.min(cam.cw, cam.ch) * 0.5 / Math.hypot(bw * 0.5, bh * 0.5) * 0.96
-    : Math.min(availW / bw, cam.ch / bh) * 0.94;
+  const s = Math.min(fitW / bw, cam.ch / bh) * (EMBED_AVATAR ? 0.93 : 0.94);
   cam.s = s;
   cam.tx = (fitW - bw * s) / 2 - x0 * s;
   cam.ty = (cam.ch - bh * s) / 2 - y0 * s;
 
-  // 嵌入头像没有调参面板，固定按圆形安全取景，忽略本地保存的查看缩放。
+  // 嵌入头像没有调参面板，固定按与占位图一致的取景，忽略本地保存的查看缩放。
   const zoom = EMBED_AVATAR ? 1 : P.viewZoom;
   if (zoom !== 1) {
     const face = scene.items.find((it) => it.id === 'face')?.part.bounds;
