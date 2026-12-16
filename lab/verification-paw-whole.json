@@ -1,0 +1,54 @@
+{
+  "status": "passed",
+  "summary": "旧包真实复现双脚上方毛球无法抓住。相同触摸路径在冻结候选的 SVG、软件 WebGL2 上通过全部静止首抓和三个回弹相位重抓；SVG 自然 rAF 的左右毛球重抓也通过。",
+  "method": {
+    "reproduction": "node tools/check-paw-whole.cjs <输出目录> baseline|candidate|natural [svg|gpu ...]",
+    "environment": "Chromium 153.0.8010.12，390×844 CSS px、DPR 2、离线 file:// 调参界面；关闭呼吸位移以固定取点。",
+    "authoredPoints": {"leftBall": [265, 704], "rightBall": [463, 704], "leftPad": [271, 768], "rightPad": [457, 768]},
+    "trace": "真实 CDP 主触点输入；等待后置可信指针事件与匹配指针 ID、有效抓脚的实际 CSS 位移后才推进。固定 60 Hz 步进原产品模拟和渲染；取实际三角网格的同一原稿点，非诊断表盘或位移目标。",
+    "regrab": "各侧以同样的软垫拉伸作为回弹种子，分别在初始正向、负向、再次转正时触摸当帧的毛球原稿点。检查最高可见命中、按下回调结束前同侧捕获、首 move 的同指针和实际网格定向位移及持续位移。无命中择点或回退到软垫。",
+    "limits": "固定时间步与桌面 Chromium 移动触摸模拟，不是实体设备或硬件延迟/FPS 测量。"
+  },
+  "baseline": {
+    "status": "reproduced",
+    "sha256": "712080bde001eb80b804ad97d4c8190a3fbc43e2f73e97810ae69fc06b4aff5c",
+    "bytes": 1202057,
+    "rawReport": "/tmp/mpet-paw-whole-baseline/raw.json",
+    "screenshots": "/tmp/mpet-paw-whole-baseline/svg-{left,right}-{rest-ball-held,initial-ball-rebound,initial-ball-redirected}.png",
+    "browserClosed": true,
+    "svg": {"pass": 2, "fail": 8, "passed": ["left-rest-pad", "right-rest-pad"], "padHeldDownWorld": [54.227, 54.227], "ballHeldDownWorld": [-2.999, -3.372], "allBallPointerDowns": {"topmost": "chest-ruff", "pawSide": null, "capturedSide": null, "trusted": true, "domCapture": true}},
+    "restScan": {"leftX": 270, "rightX": 458, "y": [700, 705, 710, 715, 720], "topmostBoth": ["chest-ruff", "chest-ruff", "chest-ruff", "chest-ruff", "limbs"], "sameSideAt720": true},
+    "notes": "旧包的两个软垫对照成功；双球初抓及三个回弹相位重抓均失败。DOM 指针捕获并不等于脚被抓住。整个报告如实为 FAIL。"
+  },
+  "candidate": {
+    "status": "fixedPhasePassed",
+    "sha256": "f608bf9ce54498cc1bb58dd9db289553265217b0cfe113ca8d5e57bc436abb4e",
+    "bytes": 1205025,
+    "rawReport": "/tmp/mpet-paw-whole-f608bf9c/raw.json",
+    "screenshots": "/tmp/mpet-paw-whole-f608bf9c/{svg,gpu}-{left,right}-{rest-ball-held,initial-ball-rebound,initial-ball-redirected}.png",
+    "browserClosed": true,
+    "nodeChecks": {"pass": 21, "fail": 0, "breakdown": {"motion": 8, "expression": 5, "mainInput": 8}, "method": "Lead 独立实跑 tools/test-paw-{reactions,expression,regrab}.mjs，包含三档毛球位移与回弹各瓣当前球体命中。"},
+    "startupRegression": {"pass": 6, "fail": 0, "rawReport": "/tmp/mpet-paw-whole-f608bf9c-startup/report.json", "cases": ["bundle", "generate", "auto", "svg", "skip", "failure"]},
+    "emotionAndStabilityRegression": {"pass": 11, "fail": 0, "rawReport": "/tmp/mpet-paw-whole-f608bf9c-regression/report.json", "scope": "同 SHA 两后端 50 CSS 不怒/87 CSS 持续拉渐怒、固定30 CSS 实时稳定、轻抚羞态，加启动与包预检；不是旧版所有用例的重跑。"},
+    "coverageLimit": "容器是 SwiftShader 软件 WebGL2。两后端固定相位可信触控均通过；未测实体手机性能或 GPU 自然 rAF 的回弹接管。自然 rAF 触控验证限 SVG。",
+    "fixedPhase": {
+      "svg": {"pass": 10, "fail": 0},
+      "webgl2SwiftShader": {"pass": 10, "fail": 0},
+      "allBallDowns": "可信指针；最高命中 limbs，当前球表面的同侧脚在按下回调结束前已经捕获；两后端皆无网页错误或 HTTP 请求。",
+      "rest38CssDownWorldBothSidesAndRenderers": {"ballFirstStep": 0.968, "ballHeld": 12.051, "padFirstStep": 5.544, "padHeld": 69.007, "oppositeBallHeldDelta": 0},
+      "regrab38CssDirectionalBallWorldBothSidesAndRenderers": {
+        "initialPositive": {"downJump": 0, "firstStep": 4.467, "threeSteps": 11.867, "held": 13.733},
+        "negative": {"downJump": 0, "firstStep": 4.467, "threeSteps": 11.867, "held": 13.733},
+        "returnPositive": {"downJump": 0, "firstStep": 3.955, "threeSteps": 9.332, "held": 9.329}
+      }
+    },
+    "naturalSvg": {
+      "status": "passed", "pass": 2, "fail": 0, "browserClosed": true,
+      "rawReport": "/tmp/mpet-paw-whole-f608bf9c-natural/raw.json",
+      "screenshots": "/tmp/mpet-paw-whole-f608bf9c-natural/svg-{left,right}-natural-ball-held.png",
+      "method": "与定相位验收使用相同 SHA；不冻结、不手动步进。以软垫拉 48 CSS px 自然回弹后，触摸实时毛球中心，用新的同一可信触点下拖 16 CSS px。左右实际事件均为回弹中最高命中 limbs、按下当场捕获当前可见的同侧脚（current）。",
+      "left": {"captureSource": "current", "capturedSide": "left", "reboundStretchYAtDown": -39.856, "firstSampleMsAfterMove": 4.6, "firstSampleDownWorld": 1.831, "earlyMaxDownWorldWithin125Ms": 5.635, "sustainedDownWorld": 5.633, "sustainedSampleMsAfterMove": 235.5},
+      "right": {"captureSource": "current", "capturedSide": "right", "reboundStretchYAtDown": 6.767, "firstSampleMsAfterMove": 5.8, "firstSampleDownWorld": 1.820, "earlyMaxDownWorldWithin125Ms": 5.577, "sustainedDownWorld": 5.600, "sustainedSampleMsAfterMove": 235.8}
+    }
+  }
+}

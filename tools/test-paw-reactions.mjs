@@ -22,6 +22,21 @@ const area = (a,b,c) => (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
 const areaRatio = mesh => Math.min(...mesh.triangles.map(({a,b,c,rest}) => area(mesh.parts[a],mesh.parts[b],mesh.parts[c])/(2*rest)));
 const maxOffset = mesh => Math.max(...mesh.parts.map(p => Math.hypot(p.x-p.ox,p.y-p.oy)));
 
+// Sample the same rest-space triangle field that the GPU uses to warp the texture.
+function offsetAt(mesh,x,y) {
+  const gx = (x-mesh.bx)/mesh.dx, gy = (y-mesh.by)/mesh.dy;
+  const ix = Math.floor(gx), iy = Math.floor(gy), u = gx-ix, v = gy-iy;
+  const stride = mesh.cols+1, p = iy*stride+ix;
+  const triangle = u+v<=1 ? [[p,1-u-v],[p+1,u],[p+stride,v]] :
+    [[p+stride+1,u+v-1],[p+1,1-v],[p+stride,1-u]];
+  let dx=0, dy=0;
+  for (const [i,w] of triangle) {
+    const n=mesh.parts[i];
+    dx+=w*(n.x-n.ox); dy+=w*(n.y-n.oy);
+  }
+  return [dx,dy];
+}
+
 test('pet, rapid short rub, radial hold and zoom thresholds', () => {
   for (const scale of [0.7,1,2.4,4]) {
     const mesh = meshFor(1), paw = new PawReaction(), move = gesture(paw,'left',scale);
@@ -113,7 +128,7 @@ test('eight directions preserve signed triangle area and untouched foot on all q
       minRatio = Math.min(minRatio,signed);
       assert(signed >= .279, `${quality} ${side} ${direction}: signed area ${signed}`);
       for (const p of mesh.parts) {
-        if ((p.ox<364) !== (side==='left') || p.oy<=710 || Math.abs(p.ox-364)<1e-8) {
+        if ((p.ox<364) !== (side==='left') || p.oy<=680 || Math.abs(p.ox-364)<1e-8) {
           assert(Math.hypot(p.x-p.ox,p.y-p.oy)<1e-10, 'root or other paw moved');
         }
         assert(Math.abs(p.x-p.px)<1e-10 && Math.abs(p.y-p.py)<1e-10, 'overlay injects velocity');
@@ -139,6 +154,26 @@ test('eight directions preserve signed triangle area and untouched foot on all q
     assert(maxOffset(mesh)<1e-10);
   }
   console.log('minimum signed area ratio / maximum offset',minRatio,maxStretch);
+});
+
+test('the upper paw ball follows a tug with a continuous anchored transition to the pad', () => {
+  const upper = [];
+  for (const quality of [.7,1,1.8]) for (const side of ['left','right']) {
+    const mesh=meshFor(quality), paw=new PawReaction(), move=gesture(paw,side,2.4);
+    move(0,30);
+    for(let i=0;i<40;i++) frame(paw,mesh,1/60,false);
+    const x=side==='left'?265:463, other=728-x;
+    const [root,ball,cuff,pad] = [670,704,730,780].map(y=>offsetAt(mesh,x,y)[1]);
+    upper.push(ball);
+    assert(Math.abs(root) < 7 && ball > 9 && ball < cuff && cuff < pad && pad > 35,
+      `${quality} ${side}: ${[root,ball,cuff,pad]}`);
+    assert.deepEqual(offsetAt(mesh,other,704),[0,0]);
+    assert.equal(paw.anger,0);
+    paw.release();
+    for(let i=0;i<180;i++) frame(paw,mesh,1/60,false);
+    assert(maxOffset(mesh)<1e-10);
+  }
+  console.log('upper paw ball (world y=704) displacement range',Math.min(...upper),Math.max(...upper));
 });
 
 test('downward jelly rebounds repeatedly, holds anger briefly, then returns at 30/60/120 Hz', () => {
@@ -209,10 +244,14 @@ test('regrabbing a fully stretched or compressed paw can immediately drag again'
     frame(paw,mesh,1/60,true);
     mesh.parts.forEach((p,i) => assert(Math.hypot(p.x-before[i][0],p.y-before[i][1])<1e-8,'regrab changed the pose without movement'));
     const x=toe.x, y=toe.y;
+    const ball=offsetAt(mesh,463,704);
     drag(dx,dy);
     frame(paw,mesh,1/60,false);
     const response=((toe.x-x)*dx+(toe.y-y)*dy)/Math.hypot(dx,dy);
-    assert(response > .35, `delay=${delay}, drag=${dx},${dy}, first-frame response=${response}`);
+    const [bx,by]=offsetAt(mesh,463,704);
+    const ballResponse=((bx-ball[0])*dx+(by-ball[1])*dy)/Math.hypot(dx,dy);
+    assert(response > .35 && ballResponse > .08,
+      `delay=${delay}, drag=${dx},${dy}, first-frame toe/ball response=${response}/${ballResponse}`);
     for(let i=0;i<45;i++) {
       frame(paw,mesh,1/60,false);
       assert(areaRatio(mesh)>=.279 && paw.diagnostics.maxOffsetWorld<105);

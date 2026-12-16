@@ -471,24 +471,72 @@ function warpedRestX(it, x, y, paw = false, positions = null) {
     if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
     const rx = p.ox + s * (q.ox - p.ox) + t * (r.ox - p.ox);
     const ry = p.oy + s * (q.oy - p.oy) + t * (r.oy - p.oy);
-    if (partAlphaAt(it.part, rx, ry) > 24 && (!paw || pawUnderside(rx, ry))) return rx;
+    if (partAlphaAt(it.part, rx, ry) > 24 && (!paw || insidePawArt(rx, ry))) return rx;
   }
   return null;
 }
 
-// limbs 的 alpha 也包含落地柔影和上沿毛口。抓取只认露出的爪掌/脚趾。
-function pawUnderside(x, y) {
+// limbs.svg 的 pawLeft：实心底形、毛口及三趾。alpha 掩码还含脚下柔影，
+// 因此必须与这三类实心轮廓相交，而不能把整个含影图层当命中区。
+function flattenPawOutline(start, segments) {
+  const points = [start];
+  let [x, y] = start;
+  for (const segment of segments) {
+    const [cx, cy, ax, ay, bx, by] = segment;
+    if (segment.length === 2) points.push(segment);
+    else for (let i = 1; i <= 8; i++) {
+      const t = i / 8, s = 1 - t;
+      points.push(segment.length === 4
+        ? [s * s * x + 2 * s * t * cx + t * t * ax, s * s * y + 2 * s * t * cy + t * t * ay]
+        : [s ** 3 * x + 3 * s * s * t * cx + 3 * s * t * t * ax + t ** 3 * bx,
+          s ** 3 * y + 3 * s * s * t * cy + 3 * s * t * t * ay + t ** 3 * by]);
+    }
+    x = segment[segment.length - 2];
+    y = segment[segment.length - 1];
+  }
+  return points;
+}
+
+const PAW_BASE = flattenPawOutline([-55, -16], [
+  [-60, -59, -23, -72], [13, -88, 41, -60], [56, -49, 54, -25],
+  [78, -7, 61, 28, 28, 24], [10, 40, -15, 29], [-46, 37, -77, 13, -55, -16],
+]);
+const PAW_CUFF = flattenPawOutline([-53, -20], [
+  [-53, -45, -44, -59], [-26, -82, 7, -76], [47, -72, 53, -46], [61, -24],
+  [53, -24, 46, -30], [46, -20, 53, -16], [36, -15, 29, -25], [28, -17, 35, -11],
+  [17, -9, 8, -21], [6, -12, 9, -8], [-8, -8, -19, -21], [-19, -15, -25, -13],
+  [-38, -14, -41, -26], [-45, -21, -53, -20],
+]);
+const PAW_TOES = [[-37, 2, -17, 26], [38, 0, 12, 27], [0, 5, -2, 29]].map(([x, y, angle, rx]) => {
+  const radians = angle * Math.PI / 180;
+  return {x, y, rx, cos: Math.cos(radians), sin: Math.sin(radians)};
+});
+const PAW_ANGLE = 5 * Math.PI / 180;
+const PAW_COS = Math.cos(PAW_ANGLE), PAW_SIN = Math.sin(PAW_ANGLE);
+
+function pointInPawOutline(x, y, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [ax, ay] = points[j], [bx, by] = points[i];
+    if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) inside = !inside;
+  }
+  return inside;
+}
+
+function insidePawArt(x, y) {
   const dx = (Math.min(x, PAW_SPLIT_X * 2 - x) - PAW_SPLIT_X) / 1.042 + 90;
   const dy = (y - 789) / 1.048 + 30;
-  // 反解左脚的 -5°，右脚先镜像回左脚。
-  const u = 0.9962 * dx - 0.0872 * dy;
-  const v = 0.0872 * dx + 0.9962 * dy;
-  return Math.abs(u) <= 68 && v >= -38 && v <= 32 && (
-    (u / 60) ** 2 + ((v + 10) / 35) ** 2 <= 1 ||
-    ((u + 37) / 26) ** 2 + ((v - 3) / 26) ** 2 <= 1 ||
-    ((u - 38) / 27) ** 2 + ((v - 1) / 26) ** 2 <= 1 ||
-    (u / 29) ** 2 + ((v - 6) / 26) ** 2 <= 1
-  );
+  // 反解 pawLeft 的 -5°；右脚先镜像到左脚的作者坐标。
+  const u = PAW_COS * dx - PAW_SIN * dy;
+  const v = PAW_SIN * dx + PAW_COS * dy;
+  if (Math.abs(u) > 69 || v < -80 || v > 33) return false;
+  if (pointInPawOutline(u, v, PAW_BASE) || (v < 0 && pointInPawOutline(u, v, PAW_CUFF))) return true;
+  if (v < -28) return false;
+  for (const {x, y, rx, cos, sin} of PAW_TOES) {
+    const px = u - x, py = v - y;
+    if (((cos * px + sin * py) / rx) ** 2 + ((cos * py - sin * px - 1) / 26) ** 2 <= 1) return true;
+  }
+  return false;
 }
 
 function cachePawHitBounds() {
@@ -520,7 +568,7 @@ function hitTestAt(x, y, aboveTail = false, pawHit = null) {
       if (!DEBUG.static && pawHitBounds &&
           (x < pawHitBounds.minX || x > pawHitBounds.maxX || y < pawHitBounds.minY || y > pawHitBounds.maxY)) continue;
       const rx = it.mesh && !DEBUG.static ? warpedRestX(it, x, y, true)
-        : partAlphaAt(it.part, x, y) > 24 && pawUnderside(x, y) ? x : null;
+        : partAlphaAt(it.part, x, y) > 24 && insidePawArt(x, y) ? x : null;
       if (rx !== null) {
         if (pawHit) pawHit.side = rx < PAW_SPLIT_X ? 'left' : 'right';
         return it;

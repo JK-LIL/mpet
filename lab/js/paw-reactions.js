@@ -1,8 +1,8 @@
 /** One captured paw gesture. Positions are world units, cx/cy are client CSS px, dt is seconds. */
 export const PAW_PULL_LIMITS = Object.freeze({css: 64, world: 100, hold: 0.18});
 const CENTER = 364;
-const ROOT_Y = 710;
-const TOE_Y = 785;
+const ROOT_Y = 680;
+const TOE_Y = 780;
 const MAX_STRETCH = 86;
 const REGRAB_STRETCH = 94;
 const TAU = 2 * Math.PI;
@@ -159,6 +159,7 @@ export class PawReaction {
       // The moving paw can cross the held touch point; contact must not drive the spring target.
       const dead = regrab ? 0.35 : 5;
       const travel = Math.max(0, this._distanceWorld - dead) * (regrab ? 0.95 : 0.88);
+      if (regrab && (travel > 1 || regrab.weight < 1)) regrab.weight *= Math.exp(-16 * dt);
       const ratio = this._distanceWorld > 0 ? travel / this._distanceWorld : 0;
       wantPull = unit(travel / 72);
       this.phase = travel > 2 ? 'pull' : this._onPaw ? 'pet' : 'held';
@@ -174,7 +175,7 @@ export class PawReaction {
       const limit = Math.min(1, cap / Math.max(1e-6, Math.hypot(targetX, targetY)));
       targetX *= limit;
       targetY *= limit;
-      const rate = regrab ? 58 : 28;
+      const rate = regrab ? 70 : 28;
       const decay = Math.exp(-rate * dt);
       const follow = (position, velocity, target) => {
         const a = position - target, b = velocity + rate * a;
@@ -242,7 +243,6 @@ export class PawReaction {
     const side = this.side === 'left' ? -1 : 1;
     const limbX = CENTER + side * 93.8;
     const halfCell = (mesh.dx || 0) * 0.5;
-    const rootY = mesh.dy > 0 ? clamp(mesh.by + Math.ceil((ROOT_Y - mesh.by) / mesh.dy - 1e-9) * mesh.dy, ROOT_Y, 740) : ROOT_Y;
     const amplitude = Math.hypot(this._stretchX, this._stretchY);
     const regrab = this._regrab?.mesh === mesh ? this._regrab : null;
     const cap = Math.min(1, (regrab ? REGRAB_STRETCH : MAX_STRETCH) / Math.max(1e-6, amplitude));
@@ -259,7 +259,9 @@ export class PawReaction {
     for (let i = 0; i < mesh.parts.length; i++) {
       const {ox, oy} = mesh.parts[i];
       const paw = smooth((side * (ox - CENTER) - halfCell + 1e-6) / 32);
-      const depth = smooth((oy - rootY) / (TOE_Y - rootY));
+      // Use a fixed authored root across quality tiers; snapping up to a mesh row
+      // left the round upper paw almost static while the toe pads stretched.
+      const depth = smooth((oy - ROOT_Y) / (TOE_Y - ROOT_Y));
       if (paw === 0 || depth === 0) continue;
       const w = paw * depth;
       const localX = ox - limbX;
@@ -267,8 +269,8 @@ export class PawReaction {
       offsets[2 * i] = w * (stretchX + acrossX * (wag - cross) - localX * curl * 0.006);
       offsets[2 * i + 1] = w * (stretchY + acrossY * (wag - cross) - curl);
       if (regrab?.weight > 0) {
-        // Keep the captured contour while applying the new stretch. Fade this
-        // residual shape on release, independently of the stretch spring.
+        // Keep the exact contour on capture. Once the finger moves, blend away
+        // the old curl/squeeze without subtracting the new drag displacement.
         const baseCross = (localX * acrossX + (oy - 755) * acrossY) * baseSqueeze * depth;
         offsets[2 * i] += regrab.weight * (regrab.offsets[2 * i] - w * (regrab.x + acrossX * (wag - baseCross) - localX * curl * 0.006));
         offsets[2 * i + 1] += regrab.weight * (regrab.offsets[2 * i + 1] - w * (regrab.y + acrossY * (wag - baseCross) - curl));

@@ -76,10 +76,10 @@ function harness({withoutCurrentLayerGuard = false} = {}) {
     run(`simulate(${ms / 1000});${draw ? 'render();' : ''}`);
   };
   const state = () => run('pawSnapshot()');
-  const pull = (side = 'left') => {
+  const pull = (side = 'left', startY = 750) => {
     const x = side === 'left' ? 269 : 459, dx = side === 'left' ? -56 : 56;
-    down({x, y: 750});
-    move({x: x + dx, y: 905});
+    down({x, y: startY});
+    move({x: x + dx, y: startY + 155});
     for (let i = 0; i < 40; i++) step(1000 / 60);
     assert.equal(state().capturedSide, side);
     assert.equal(state().phase, 'pull');
@@ -129,8 +129,48 @@ for (const side of ['left', 'right']) {
   });
 }
 
-test('current other paw wins; rest gap, root and shadow never become a grab', () => {
-  for (const p of [{x: 364, y: 770}, {x: 269, y: 702}, {x: 269, y: 797}, {x: 610, y: 860}]) {
+for (const side of ['left', 'right']) {
+  test(`${side}: the fluffy upper paw responds and can interrupt every rebound lobe`, () => {
+    const x = side === 'left' ? 269 : 459, sign = side === 'left' ? -1 : 1;
+    const y = 702;
+    const initial = harness();
+    for (const sampleY of [688, 702, 716, 768]) assert.equal(initial.strict(initial.point(x, sampleY)), side);
+    initial.pull(side, y);
+    assert(initial.point(x, y).y > y + 3, 'the visible upper paw—not just the toe—must move');
+
+    for (const desiredLobe of [0, 1, 2]) {
+      const h = harness();
+      h.pull(side, y);
+      let lobe = 0, priorSign = Math.sign(h.state().tipSigned);
+      for (let frame = 0; frame < 60; frame++) {
+        h.step(1000 / 60);
+        const tip = h.state().tipSigned;
+        if (Math.sign(tip) !== priorSign) { lobe++; priorSign = Math.sign(tip); }
+        if (lobe === desiredLobe && Math.abs(tip) > 5) break;
+      }
+      assert.equal(lobe, desiredLobe);
+      assert.equal(h.state().phase, 'rebound');
+      assert(Math.abs(h.state().tipSigned) > 5);
+      const drawn = h.point(x, y);
+      h.run('clearPawDrawFrames()'); // Must be a current-pose hit, not the old-toe fallback.
+      assert.equal(h.strict(drawn), side);
+      h.down(drawn);
+      assert(h.captured.has(5));
+      assert.equal(h.state().capturedSide, side);
+      assert.equal(h.state().startSource, 'current');
+      assert.notEqual(h.state().phase, 'rebound');
+      const before = h.point(x, y);
+      h.move({x: drawn.x + sign * 11, y: drawn.y});
+      h.step(1000 / 60);
+      assert.equal(h.state().capturedSide, side);
+      assert(h.state().distanceCss >= 10);
+      assert(sign * (h.point(x, y).x - before.x) > 0.02, 'the first update must follow the new input');
+    }
+  });
+}
+
+test('current other paw wins; chest, outer haunches, gap and shadow are not paws', () => {
+  for (const p of [{x: 364, y: 735}, {x: 269, y: 665}, {x: 160, y: 740}, {x: 568, y: 740}, {x: 269, y: 797}, {x: 610, y: 860}]) {
     const h = harness();
     h.pull();
     for (let i = 0; i < 12; i++) h.step(1000 / 60);
