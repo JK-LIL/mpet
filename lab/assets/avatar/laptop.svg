@@ -19,6 +19,11 @@
       <stop offset=".56" stop-color="#2f243f"/>
       <stop offset="1" stop-color="#51466e"/>
     </linearGradient>
+    <radialGradient id="work-laptop-emission" cx=".55" cy=".52" r=".63">
+      <stop stop-color="#bc98f4"/>
+      <stop offset=".55" stop-color="#9472cf" stop-opacity=".63"/>
+      <stop offset="1" stop-color="#674b9a" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="work-laptop-reflection" x2=".7" y2="1">
       <stop stop-color="#f0d9ff" stop-opacity=".24"/>
       <stop offset="1" stop-color="#e8d3fe" stop-opacity="0"/>
@@ -27,8 +32,8 @@
   <g id="laptop">
     <ellipse cx="368" cy="816" rx="182" ry="20" fill="url(#work-laptop-shadow)"/>
     <g id="keyboard">
-      <path d="M253 780l223 17 43-69v10l-38 68q-5 7-13 6l-212-17q-8-1-8-8Z" fill="url(#work-laptop-edge)" stroke="#716188" stroke-width="1.7"/>
-      <path d="M336 706l174 17q10 1 6 8l-41 68q-4 6-11 5l-207-16q-9-1-3-7l72-71q4-4 10-4Z" fill="url(#work-laptop-shell)" stroke="#817099" stroke-width="1.7"/>
+      <path d="M243 780l233 17 43-69v10l-38 68q-5 7-13 6l-222-17q-8-1-8-8Z" fill="url(#work-laptop-edge)" stroke="#716188" stroke-width="1.7"/>
+      <path d="M327 706l183 17q10 1 6 8l-41 68q-4 6-11 5l-217-16q-9-1-3-7l73-71q4-4 10-4Z" fill="url(#work-laptop-shell)" stroke="#817099" stroke-width="1.7"/>
       <path d="m265 780 198 15q6 1 10-5l36-59M303 792l151 12" fill="none" stroke="#fbf1ff" stroke-width="2" opacity=".58"/>
       <path d="m339 718 154 15q4 0 2 4l-31 43q-2 4-6 3l-167-14q-5 0-2-4l44-44q2-3 6-3Z" fill="#69597d" stroke="#ae9bcb" stroke-width="2.4"/>
       <g fill="none" stroke="#d7c9ed" stroke-width="5.2" opacity=".94">
@@ -41,13 +46,14 @@
       <path d="m444 807 16 1" fill="none" stroke="#f0e2ff" stroke-width="2.2" opacity=".8"/>
       <circle cx="470" cy="807" r="2.1" fill="#fee5cd"/>
     </g>
-    <g id="screen">
-      <path d="m256 786 75-73-59-111q-4-8-11-4l-86 66q-7 5-3 13l75 109q4 6 9 0Z" fill="url(#work-laptop-edge)" stroke="#6d5b85" stroke-width="2"/>
-      <path d="m257 782 76-75-55-111q-4-8-11-3l-91 69q-5 4-1 10l73 109q4 6 9 1Z" fill="url(#work-laptop-shell)" stroke="#8773a4" stroke-width="1.8"/>
-      <path d="m253 770 69-66-51-100-86 64Z" fill="url(#work-laptop-glass)" stroke="#675579" stroke-width="2.3"/>
-      <path d="m189 669 49-36 24 18-56 44Z" fill="url(#work-laptop-reflection)"/>
-      <path d="m268 600-89 66m74 107 67-64" fill="none" stroke="#fff4ff" stroke-width="2.6" opacity=".58"/>
-      <path d="m258 789 76-74" fill="none" stroke="#665779" stroke-width="4.5"/>
+    <g id="screen" transform="translate(-10 0)">
+      <path d="M247 784l76-73-71-93q-4-6-10-2l-82 66q-7 5-2 12l80 91q4 5 9-1Z" fill="url(#work-laptop-edge)" stroke="#6d5b85" stroke-width="2"/>
+      <path d="M251 782l77-74-71-94q-4-6-10-2l-84 67q-6 4-1 11l80 92q4 5 9 0Z" fill="url(#work-laptop-shell)" stroke="#8773a4" stroke-width="1.8"/>
+      <path id="screen-glass" d="M246 771l70-65-64-84-80 63Z" fill="url(#work-laptop-glass)" stroke="#675579" stroke-width="2.3"/>
+      <path id="screen-light" d="M246 771l70-65-64-84-80 63Z" fill="url(#work-laptop-emission)" opacity=".22"/>
+      <path d="m175 685 46-36 21 14-49 43Z" fill="url(#work-laptop-reflection)"/>
+      <path d="m250 618-84 65m80 92 70-65" fill="none" stroke="#fff4ff" stroke-width="2.6" opacity=".58"/>
+      <path d="m251 787 76-74" fill="none" stroke="#665779" stroke-width="4.5"/>
     </g>
   </g>
 </svg>

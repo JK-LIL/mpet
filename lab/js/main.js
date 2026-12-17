@@ -23,6 +23,8 @@ const P = {...DEFAULTS};
 
 const QS = new URLSearchParams(location.search);
 const EMBED_AVATAR = QS.get('embed') === 'avatar';
+const EMBED_PET = QS.get('embed') === 'pet';
+const EMBEDDED = EMBED_AVATAR || EMBED_PET;
 if (EMBED_AVATAR) {
   document.documentElement.classList.add('embed-avatar');
   document.documentElement.dataset.meraReady = 'false';
@@ -116,7 +118,8 @@ let embedLastFrame = -Infinity;
 let stageRect = null;
 let stageViewBox = '';
 const rendererParam = QS.get('renderer');
-let requestedRenderer = rendererParam === 'gpu' || rendererParam === 'svg' ? rendererParam : (EMBED_AVATAR ? 'svg' : 'auto');
+// 嵌入手机互动页默认走低开销的原生 SVG；?renderer=gpu 仍可显式用于对照。
+let requestedRenderer = rendererParam === 'gpu' || rendererParam === 'svg' ? rendererParam : (EMBEDDED ? 'svg' : 'auto');
 let activeRenderer = 'svg';
 let gpuRenderer = null;
 let gpuExpression = null;
@@ -132,6 +135,10 @@ let gpuFailure = '';
  * 而不是缩成中间一条小横带。
  */
 const cam = {s: 1, tx: 0, ty: 0, dpr: 1, cw: W, ch: H, availW: W};
+// 手机互动页可把前爪向下拉：实测含回弹中重抓的最大形变会让前爪越过静止包围盒下沿
+// 约 62~65 世界单位（横屏压力测试 64.5），叠加默认呼吸上限约 68.5；取景预留 70，
+// 仅当底部空间不足时（常见为横屏）才缩小并上移取景。
+const PET_BOTTOM_REACH = 70;
 
 function fitCamera() {
   if (!scene) return;
@@ -165,10 +172,11 @@ function fitCamera() {
   }
   const bw = x1 - x0;
   const bh = y1 - y0;
-  // 宽屏时右侧有面板，把可用宽度让出来，免得角色被压在面板下面
+  // 宽屏时右侧有面板，把可用宽度让出来，免得角色被压在面板下面；
+  // 嵌入模式不显示面板（pet 的参数区由样式隐藏），使用完整舞台宽度。
   const panelEl = document.getElementById('panel');
   const wide = cssW > 720;
-  const panelW = wide && !panelEl.classList.contains('closed')
+  const panelW = wide && !EMBED_PET && !panelEl.classList.contains('closed')
     ? (panelEl.offsetWidth + 12) * cam.cw / cssW
     : 0;
 
@@ -176,13 +184,26 @@ function fitCamera() {
   // 头像嵌入由宿主裁成圆形。静态占位图把角色铺到直径的约 93%，这里用同样的方形取景，
   // 占位图切到 WebView 时大小保持一致（外接圆取景会把角色缩到约七成，出现明显缩小）。
   const fitW = EMBED_AVATAR ? cam.cw : availW;
-  const s = Math.min(fitW / bw, cam.ch / bh) * (EMBED_AVATAR ? 0.93 : 0.94);
+  let s = Math.min(fitW / bw, cam.ch / bh) * (EMBED_AVATAR ? 0.93 : 0.94);
+  let tx = (fitW - bw * s) / 2 - x0 * s;
+  let ty = (cam.ch - bh * s) / 2 - y0 * s;
+  if (EMBED_PET) {
+    // 竖屏通常在这一步之后底部仍留有充足空间，画面与按原 Lab 取景的构图逐像素一致；
+    // 只有真正放不下前爪最大下拉时才把前爪预留算进取景框（必要时缩小，且整体略上移）。
+    const bottomRoom = (cam.ch - (ty + y1 * s)) / s;
+    if (bottomRoom < PET_BOTTOM_REACH) {
+      s = Math.min(fitW / bw, cam.ch / (bh + PET_BOTTOM_REACH)) * 0.94;
+      tx = (fitW - bw * s) / 2 - x0 * s;
+      ty = (cam.ch - (bh + PET_BOTTOM_REACH) * s) / 2 - y0 * s;
+    }
+  }
   cam.s = s;
-  cam.tx = (fitW - bw * s) / 2 - x0 * s;
-  cam.ty = (cam.ch - bh * s) / 2 - y0 * s;
+  cam.tx = tx;
+  cam.ty = ty;
 
-  // 嵌入头像没有调参面板，固定按与占位图一致的取景，忽略本地保存的查看缩放。
-  const zoom = EMBED_AVATAR ? 1 : P.viewZoom;
+  // 嵌入页面没有调参面板，忽略本地保存的查看缩放：
+  // 头像固定按静态占位图的方形取景；pet 让整只角色按 contain 铺满 WebView。
+  const zoom = EMBEDDED ? 1 : P.viewZoom;
   if (zoom !== 1) {
     const face = scene.items.find((it) => it.id === 'face')?.part.bounds;
     const eyes = scene.items.find((it) => it.id === 'eyes-open')?.part.bounds;
@@ -1441,14 +1462,15 @@ function hideAssetLoading() {
   fpsN = 0;
 }
 
-// 嵌入头像先把舞台隐藏，等完整首帧提交后再一次性显示，避免 WebView 露出加载中的半成品。
+// 嵌入页先把舞台隐藏，等完整首帧提交后再一次性显示，避免 WebView 露出加载中的半成品。
+// 头像与手机互动页共用 dataset.meraReady / mera-ready 约定；头像额外保留旧的就绪标记。
 function markEmbedReady() {
-  if (!EMBED_AVATAR) return;
+  if (!EMBEDDED) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (!scene) return;
     document.documentElement.classList.add('is-ready');
     document.documentElement.dataset.meraReady = 'true';
-    document.documentElement.dataset.meraAvatarReady = 'true';
+    if (EMBED_AVATAR) document.documentElement.dataset.meraAvatarReady = 'true';
     window.dispatchEvent(new Event('mera-ready'));
   }));
 }
@@ -1499,12 +1521,11 @@ function placeholderLaptop() {
   const group = avatarSvg('g');
   group.setAttribute('data-avatar-placeholder', 'laptop');
   group.innerHTML = `
-    <g transform="translate(345 610)">
-      <path d="M0 96 L160 96 L188 128 L-28 128Z" fill="#3b304d" stroke="#8a75aa" stroke-width="2"/>
-      <path d="M-10 104 L164 104 L180 120 L-20 120Z" fill="#6d5b88" opacity=".8"/>
-      <rect x="24" y="16" width="112" height="80" rx="8" fill="#231b35" stroke="#b8a7db" stroke-width="3"/>
-      <rect x="32" y="24" width="96" height="64" rx="4" fill="#8a5cd0" opacity=".35"/>
-      <path d="M36 80 L124 80" stroke="#f3eaff" stroke-width="2" opacity=".7"/>
+    <path id="keyboard" d="M241 784L317 709L517 727L474 804Z" fill="#6d5b88" stroke="#b8a7db" stroke-width="3"/>
+    <path d="m337 726 154 14m-165-2 155 14m-168-2 157 14m-169-3 155 14" stroke="#d7c9ed" stroke-width="3"/>
+    <g id="screen" transform="translate(-10 0)">
+      <path d="M158 685L252 615L327 710L246 787Z" fill="#342843" stroke="#b8a7db" stroke-width="3"/>
+      <path id="screen-light" d="M174 686L252 626L315 709L247 772Z" fill="#9472cf" opacity=".22"/>
     </g>`;
   return group;
 }
@@ -1512,14 +1533,16 @@ function placeholderLaptop() {
 function placeholderTypingPaws() {
   const group = avatarSvg('g');
   group.setAttribute('data-avatar-placeholder', 'typing-paws');
-  for (const [side, x, y] of [['left', 329, 752], ['right', 429, 761]]) {
+  for (const [side, px, py, x, y] of [['left', 352, 663, 357, 751], ['right', 457, 662, 442, 759]]) {
     const wrap = avatarSvg('g');
     wrap.setAttribute('data-typing-paw', side);
-    wrap.setAttribute('data-pivot', side === 'left' ? '285 695' : '448 694');
-    const paw = avatarSvg('g');
-    paw.innerHTML = `<ellipse cx="${x}" cy="${y}" rx="31" ry="22" fill="#fffaf5" stroke="#b9a5d7" stroke-width="2"/>
-      <ellipse cx="${x}" cy="${y + 5}" rx="15" ry="11" fill="#f4a6b8" opacity=".9"/>`;
-    wrap.append(paw);
+    wrap.setAttribute('data-pivot', `${px} ${py}`);
+    wrap.innerHTML = `<ellipse data-typing-shadow="" cx="${x}" cy="${y}" rx="28" ry="6" fill="#352947"/>
+      <g data-typing-motion="">
+        <path d="M${px} ${py}Q${px - 16} ${py + 37} ${x} ${y - 18}" fill="none" stroke="#f5eaf6" stroke-width="32"/>
+        <ellipse cx="${x}" cy="${y - 15}" rx="27" ry="16" fill="#fffaf5" stroke="#b9a5d7" stroke-width="2"/>
+        <ellipse cx="${x}" cy="${y - 7}" rx="13" ry="4" fill="#f4a6b8"/>
+      </g>`;
     group.append(wrap);
   }
   return group;
@@ -1560,8 +1583,7 @@ function installAvatarArt() {
       if (!original) continue;
       const wrap = avatarSvg('g');
       wrap.setAttribute('data-typing-paw', side);
-      const pivot = (original.getAttribute('data-pivot') ?? '').trim().split(/\s+/).map(Number);
-      wrap.setAttribute('data-pivot', pivot.length === 2 && pivot.every(Number.isFinite) ? pivot.join(' ') : '');
+      wrap.setAttribute('data-pivot', original.getAttribute('data-pivot') ?? '');
       original.replaceWith(wrap);
       wrap.append(original);
       typing[side] = wrap;
@@ -1594,9 +1616,11 @@ function installAvatarArt() {
     .map(id => scene.items.find(it => it.id === id)?.part.group)
     .filter(Boolean);
   avatarState.items = {face: faceItem, laptop: laptopItem, paws: pawsItem};
-  avatarState.typing = typing;
-  avatarState.screen = laptopGroup.querySelector('#screen');
-  avatarState.keyboard = laptopGroup.querySelector('#keyboard');
+  avatarState.typing = Object.entries(typing).map(([side, wrap]) => {
+    const [px, py] = wrap.getAttribute('data-pivot').trim().split(/\s+/).map(Number);
+    return {side, px, py, motion: wrap.querySelector('[data-typing-motion]'), shadow: wrap.querySelector('[data-typing-shadow]')};
+  });
+  avatarState.screenLight = laptopGroup.querySelector('#screen-light');
 }
 
 function chooseWorkExpression(now) {
@@ -1656,22 +1680,29 @@ function updateAvatarProps(now) {
   avatarState.groups.faceGroup.setAttribute('transform', avatarFaceAffine());
   avatarState.items.laptop.visible = working;
   avatarState.items.paws.visible = working;
+
+  // 打字爪替换原前爪，不替换胸毛或后腿；退出时保留原有图层开关。
+  if (working && pawItem && !avatarState.restingPaws) {
+    avatarState.restingPaws = {item: pawItem, visible: pawItem.visible};
+    pawItem.visible = false;
+  } else if (!working && avatarState.restingPaws) {
+    const {item, visible} = avatarState.restingPaws;
+    item.visible = visible;
+    avatarState.restingPaws = null;
+  }
   if (!working) return;
 
-  // 屏幕淡亮，键盘轻微起伏，爪子绕腕点交替抬起、压键。
-  const glow = 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(now / 170));
-  avatarState.screen?.setAttribute('opacity', glow.toFixed(2));
-  if (avatarState.keyboard) {
-    const press = Math.sin(now / 90) * 0.8;
-    avatarState.keyboard.setAttribute('transform', `translate(0 ${press.toFixed(2)})`);
-  }
-  for (const [side, wrap] of Object.entries(avatarState.typing ?? {})) {
-    const pivot = (wrap.getAttribute('data-pivot') ?? '').trim().split(/\s+/).map(Number);
-    const [px, py] = pivot.length === 2 && pivot.every(Number.isFinite) ? pivot : [0, 0];
+  // 支点贴住胸毛；只缩短腕点以下的爪身来抬爪，键盘及键面阴影不随爪移动。
+  // 只改变屏内发光层，屏框与深色玻璃始终不透明。
+  avatarState.screenLight?.setAttribute('opacity', (0.24 + 0.1 * Math.sin(now / 440)).toFixed(3));
+  for (const {side, px, py, motion, shadow} of avatarState.typing) {
+    if (!motion || !Number.isFinite(px) || !Number.isFinite(py)) continue;
     const phase = now / 155 + (side === 'right' ? Math.PI : 0);
     const lift = 0.5 + 0.5 * Math.sin(phase);
-    const angle = (side === 'left' ? -1 : 1) * (1.4 + 1.4 * lift);
-    wrap.setAttribute('transform', `translate(0 ${(-6 * lift + 1.5 * (1 - lift)).toFixed(2)}) rotate(${angle.toFixed(2)} ${px} ${py})`);
+    const angle = (side === 'left' ? -1 : 1) * 1.6 * lift;
+    const sy = 1.016 - 0.091 * lift;
+    motion.setAttribute('transform', `translate(${px} ${py}) rotate(${angle.toFixed(3)}) scale(1 ${sy.toFixed(3)}) translate(${-px} ${-py})`);
+    shadow?.setAttribute('opacity', (0.82 - 0.40 * lift).toFixed(3));
   }
 }
 
@@ -1877,6 +1908,8 @@ function render(now = performance.now()) {
 }
 
 function updateOverlay(pv) {
+  // 手机互动页不显示指针环/网格，省掉隐藏诊断层每帧的变换更新。
+  if (EMBED_PET) return;
   const showPointer = pointer.active || pointer.press > 0.02;
   if (state.showMesh !== overlayMeshVisible) {
     overlayMeshVisible = state.showMesh;
@@ -2245,8 +2278,8 @@ function wireButtons() {
 
   window.addEventListener('resize', () => {
     fitCamera();
-    // 嵌入头像被宿主按当前方框直接裁切：尺寸变化后立即用新 viewBox 重画，不留下旧构图的一帧。
-    if (EMBED_AVATAR) render();
+    // 嵌入页被宿主按当前方框直接裁切或铺满：尺寸变化后立即用新 viewBox 重画，不留下旧构图的一帧。
+    if (EMBEDDED) render();
   });
 
   const q = document.getElementById('quality');

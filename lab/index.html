@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mera · 动效 Lab</title>
 <link rel="icon" href="data:,">
+<script>
+  // 单文件的内联资源和模块加载前就隐藏实验台，避免 WebView 首次绘制闪出面板。
+  {
+    const query = new URLSearchParams(location.search);
+    if (query.get('embed') === 'pet') {
+      document.documentElement.classList.add('embed-pet');
+      document.documentElement.dataset.theme = query.get('theme') === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.meraReady = 'false';
+      document.title = 'Mera';
+    }
+  }
+</script>
 <link rel="stylesheet" href="css/lab.css">
 </head>
 <body>

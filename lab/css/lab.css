@@ -381,6 +381,35 @@ button.on {
   #hint { bottom: calc(145px + env(safe-area-inset-bottom)); }
 }
 
+/* 手机互动页：底色和底部按钮由原生宿主绘制，只保留铺满 WebView 的互动舞台。 */
+html.embed-pet,
+html.embed-pet body {
+  background: transparent !important;
+  background-image: none !important;
+  overscroll-behavior: none;
+  touch-action: none; /* 触摸只用于抚摸/拖拽，页面不滚动也不缩放 */
+  -webkit-touch-callout: none;
+  color-scheme: only light; /* 不让自动暗化改写角色颜色；明暗主题由宿主底色承担 */
+}
+html.embed-pet .wrap {
+  overflow: hidden;
+  touch-action: none;
+  cursor: default;
+}
+/* 参数面板、HUD、加载条、提示与指针层都不参与布局或命中。 */
+html.embed-pet .wrap > :not(#stage):not(#gpuStage) {
+  display: none;
+}
+html.embed-pet:not(.is-ready) #stage,
+html.embed-pet:not(.is-ready) #gpuStage {
+  visibility: hidden;
+}
+/* 不为每个部件强制申请合成层，避免低内存 WebView 丢层。 */
+html.embed-pet #stage [data-mera-breath] > [data-part],
+html.embed-pet #stage [data-mera-breath] > [data-expr-runtime="mouth"] {
+  will-change: auto;
+}
+
 /* 安卓头像嵌入：只保留透明角色画面，由宿主提供圆形底板和点击行为。 */
 html.embed-avatar,
 html.embed-avatar body {
