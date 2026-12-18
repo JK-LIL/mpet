@@ -31,7 +31,6 @@ function point(m, [x, y]) {
   return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 }
 
-const PATH_TOKENS = /[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:e[-+]?\d+)?/gi;
 const PATH_ARGS = {M: 2, L: 2, H: 1, V: 1, Q: 4, T: 2, C: 6, S: 4, A: 7};
 
 function arcCurves(start, end, [rx, ry, rotation, large, sweep]) {
@@ -81,17 +80,68 @@ function arcCurves(start, end, [rx, ry, rotation, large, sweep]) {
   return segments;
 }
 
+// 直接扫描路径字符串，跳过正则 tokens 与逐段 Number() 的临时数组；
+// 与旧实现产生逐点相同的规范化命令（由离线等价测试锁定）。
 function parsePath(data) {
-  const tokens = data.match(PATH_TOKENS) || [];
   const result = [];
+  const len = data.length;
+  let i = 0;
   let cursor = [0, 0];
   let start = cursor;
   let previous = '';
   let control = cursor;
   let command = '';
-  for (let i = 0; i < tokens.length;) {
-    if (/^[a-z]$/i.test(tokens[i])) command = tokens[i++];
+  const skip = () => {
+    while (i < len) {
+      const c = data.charCodeAt(i);
+      if (c === 44 || c <= 32) i++;
+      else break;
+    }
+  };
+  const readNumber = () => {
+    skip();
+    if (i >= len) return NaN;
+    const begin = i;
+    let c = data.charCodeAt(i);
+    if (c === 43 || c === 45) i++;
+    let digits = 0;
+    while (i < len) {
+      c = data.charCodeAt(i);
+      if (c >= 48 && c <= 57) { i++; digits++; } else break;
+    }
+    if (i < len && data.charCodeAt(i) === 46) {
+      i++;
+      while (i < len) {
+        c = data.charCodeAt(i);
+        if (c >= 48 && c <= 57) { i++; digits++; } else break;
+      }
+    }
+    if (!digits) return NaN;
+    if (i < len) {
+      c = data.charCodeAt(i);
+      if (c === 101 || c === 69) {
+        let j = i + 1;
+        if (j < len && (data.charCodeAt(j) === 43 || data.charCodeAt(j) === 45)) j++;
+        let expDigits = 0;
+        while (j < len) {
+          const d = data.charCodeAt(j);
+          if (d >= 48 && d <= 57) { j++; expDigits++; } else break;
+        }
+        if (expDigits) i = j;
+      }
+    }
+    const value = parseFloat(data.slice(begin, i));
+    return value;
+  };
+  for (;;) {
+    skip();
+    if (i >= len) break;
+    let c = data.charCodeAt(i);
+    if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+      command = data[i++];
+    }
     const op = command.toUpperCase();
+    if (!op) return null;
     if (op === 'Z') {
       result.push({op: 'Z', points: [cursor, start]});
       cursor = start;
@@ -100,10 +150,10 @@ function parsePath(data) {
       continue;
     }
     const count = PATH_ARGS[op];
-    if (!count || i + count > tokens.length) return null;
-    const args = tokens.slice(i, i + count).map(Number);
+    if (!count) return null;
+    const args = new Array(count);
+    for (let k = 0; k < count; k++) args[k] = readNumber();
     if (!args.every(Number.isFinite)) return null;
-    i += count;
     const relative = op !== command;
     const [ox, oy] = relative ? cursor : [0, 0];
     const at = (n) => [args[n] + ox, args[n + 1] + oy];
@@ -179,45 +229,98 @@ function splitCurve(points) {
 function bindPath(data, mesh, matrix, inverseMatrix, sample) {
   const source = parsePath(data);
   if (!source) return null;
-  const commands = [];
+  const prefixes = [];
+  const commandCounts = [];
+  const positions = [];
+  const indices = [];
+  const weights = [];
   const nodes = new Set();
+  const mxx = matrix[0], mxy = matrix[2], mtx = matrix[4];
+  const myx = matrix[1], myy = matrix[3], mty = matrix[5];
+  const ix = inverseMatrix[0], ixy = inverseMatrix[2];
+  const iyx = inverseMatrix[1], iyy = inverseMatrix[3];
+  const maxSpanX = mesh.dx * 1.1;
+  const maxSpanY = mesh.dy * 1.1;
+  const cols = mesh.cols, rows = mesh.rows;
+  const bx = mesh.bx, by = mesh.by, invDx = 1 / mesh.dx, invDy = 1 / mesh.dy;
+  const stride = cols + 1;
+  // 只用一个可变载体交给 poseFitter.sample，避免为每个控制点保留长生命周期对象。
+  const control = {x: 0, y: 0, a: 0, b: 0, c: 0, wa: 0, wb: 0, wc: 0, xx: 0, xy: 0, yx: 0, yy: 0};
+  let previousOp = '';
   const append = (op, points, depth = 0) => {
-    const world = points.map((p) => point(matrix, p));
+    const n = points.length;
+    // 世界坐标只在当前递归层计算；子段会按原算法重新计算自己的控制点。
+    const world = new Array(n);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const q = points[i];
+      const wx = mxx * q[0] + mxy * q[1] + mtx;
+      const wy = myx * q[0] + myy * q[1] + mty;
+      world[i] = [wx, wy];
+      if (wx < minX) minX = wx;
+      if (wx > maxX) maxX = wx;
+      if (wy < minY) minY = wy;
+      if (wy > maxY) maxY = wy;
+    }
     // Subdivision keeps the curve intact while allowing different sections to move independently.
-    if (points.length > 1 && depth < 3) {
-      const xs = world.map((p) => p[0]);
-      const ys = world.map((p) => p[1]);
-      if (Math.max(...xs) - Math.min(...xs) > mesh.dx * 1.1 || Math.max(...ys) - Math.min(...ys) > mesh.dy * 1.1) {
-        const [left, right] = splitCurve(points);
-        append(op === 'Z' ? 'L' : op, left, depth + 1);
-        append(op, right, depth + 1);
-        return;
+    if (n > 1 && depth < 3 && (maxX - minX > maxSpanX || maxY - minY > maxSpanY)) {
+      const [left, right] = splitCurve(points);
+      append(op === 'Z' ? 'L' : op, left, depth + 1);
+      append(op, right, depth + 1);
+      return;
+    }
+    const prefix = previousOp === op && op !== 'M' && op !== 'Z' ? ' ' : op;
+    previousOp = op;
+    if (op === 'Z') {
+      prefixes.push(prefix);
+      commandCounts.push(0);
+      return;
+    }
+    const first = op === 'M' ? 0 : 1;
+    let count = 0;
+    for (let i = first; i < n; i++) {
+      const q = points[i];
+      const w = world[i];
+      // 与 meshPoint 相同的双线性插值（三角形拆分）。
+      let gx = (w[0] - bx) * invDx;
+      let gy = (w[1] - by) * invDy;
+      gx = gx < 0 ? 0 : gx > cols ? cols : gx;
+      gy = gy < 0 ? 0 : gy > rows ? rows : gy;
+      const c = Math.min(cols - 1, Math.floor(gx));
+      const r = Math.min(rows - 1, Math.floor(gy));
+      const u = gx - c;
+      const v = gy - r;
+      const cell = r * stride + c;
+      let a, b, cc, wa, wb, wc;
+      if (u + v <= 1) {
+        a = cell; b = cell + 1; cc = cell + stride; wa = 1 - u - v; wb = u; wc = v;
+      } else {
+        a = cell + stride + 1; b = cell + 1; cc = cell + stride; wa = u + v - 1; wb = 1 - v; wc = 1 - u;
       }
+      control.x = q[0]; control.y = q[1];
+      control.a = a; control.b = b; control.c = cc;
+      control.wa = wa; control.wb = wb; control.wc = wc;
+      control.xx = ix; control.xy = ixy; control.yx = iyx; control.yy = iyy;
+      sample(w, control);
+      if (wa > 0) nodes.add(a);
+      if (wb > 0) nodes.add(b);
+      if (wc > 0) nodes.add(cc);
+      prefixes.push(count === 0 ? prefix : ' ');
+      positions.push(q[0], q[1]);
+      indices.push(a, b, cc);
+      weights.push(wa, wb, wc);
+      count++;
     }
-    const coords = [];
-    const start = op === 'M' ? 0 : 1;
-    for (let i = start; i < points.length && op !== 'Z'; i++) {
-      const p = bindPoint(points[i], world[i], mesh, inverseMatrix);
-      sample(world[i], p);
-      if (p.wa > 0) nodes.add(p.a);
-      if (p.wb > 0) nodes.add(p.b);
-      if (p.wc > 0) nodes.add(p.c);
-      coords.push(p);
-    }
-    commands.push({op, coords});
+    commandCounts.push(count);
   };
   for (const {op, points} of source) append(op, points);
-  const coords = commands.flatMap(({coords}) => coords);
   return {
     // Precompile SVG punctuation and flat buffers so the frame loop only interpolates and serializes.
-    prefixes: commands.flatMap(({op, coords}, i) => {
-      const prefix = commands[i - 1]?.op === op && op !== 'M' && op !== 'Z' ? ' ' : op;
-      return coords.length ? coords.map((_, j) => j ? ' ' : prefix) : [prefix];
-    }),
-    pointsPerCommand: Uint8Array.from(commands, ({coords}) => coords.length),
-    positions: Float32Array.from(coords.flatMap(({x, y}) => [x, y])),
-    indices: Uint16Array.from(coords.flatMap(({a, b, c}) => [a, b, c])),
-    weights: Float32Array.from(coords.flatMap(({wa, wb, wc}) => [wa, wb, wc])),
+    prefixes,
+    pointsPerCommand: Uint8Array.from(commandCounts),
+    positions: Float32Array.from(positions),
+    indices: Uint16Array.from(indices),
+    weights: Float32Array.from(weights),
     nodes: [...nodes],
   };
 }
@@ -268,6 +371,7 @@ function pathBinding(element, mesh, matrix, sample) {
   const lastX = new Float32Array(nodes.length);
   const lastY = new Float32Array(nodes.length);
   let dirty = true;
+  let written = null;
   return {
     update(dx, dy, exact) {
       const threshold = exact ? 0 : 0.16;
@@ -277,11 +381,19 @@ function pathBinding(element, mesh, matrix, sample) {
         lastX[i] = dx[nodes[i]];
         lastY[i] = dy[nodes[i]];
       }
-      return Number(useAttribute(element, 'd', original, pathData(path, inverseMatrix, dx, dy)));
+      const next = pathData(path, inverseMatrix, dx, dy);
+      if (next === written) return 0;
+      written = next;
+      element.setAttribute('d', next);
+      return 1;
     },
     restore() {
       dirty = true;
-      return Number(useAttribute(element, 'd', original, null));
+      if (written === null) return 0;
+      written = null;
+      if (original === null) element.removeAttribute('d');
+      else element.setAttribute('d', original);
+      return 1;
     },
   };
 }
@@ -303,6 +415,7 @@ function affineBinding(element, attribute, originalMatrix, space, mesh, box, sam
   });
   const original = element.getAttribute(attribute);
   let revised = null;
+  let written = original;
   return {
     update(dx, dy) {
       const offsets = controls.map((p) => {
@@ -319,11 +432,18 @@ function affineBinding(element, attribute, originalMatrix, space, mesh, box, sam
       const next = matrixText(multiply(originalMatrix, local));
       if (revised === next) return 0;
       revised = next;
-      return Number(useAttribute(element, attribute, original, next));
+      if (written === next) return 0;
+      written = next;
+      element.setAttribute(attribute, next);
+      return 1;
     },
     restore() {
       revised = null;
-      return Number(useAttribute(element, attribute, original, null));
+      if (written === original) return 0;
+      written = original;
+      if (original === null) element.removeAttribute(attribute);
+      else element.setAttribute(attribute, original);
+      return 1;
     },
   };
 }
@@ -538,6 +658,8 @@ export function bindDeformer(item) {
   const fitter = poseFitter(mesh);
   const originalTransform = group.getAttribute('transform');
   const originalMatrix = transformList(group.transform?.baseVal);
+  // 手机互动页用 CSS transform：不改写 SVG transform 属性，合成器可复用已光栅化的部件内容。
+  const cssPose = group.ownerDocument.documentElement.classList.contains('embed-pet');
   let pose = IDENTITY;
   let restored = true;
   let active = true;
@@ -575,7 +697,11 @@ export function bindDeformer(item) {
     if (pose === matrix) return 0;
     pose = matrix;
     const value = matrix === IDENTITY ? null : matrixText(multiply(originalMatrix, matrix));
-    return Number(useAttribute(group, 'transform', originalTransform, value));
+    if (!cssPose) return Number(useAttribute(group, 'transform', originalTransform, value));
+    const next = value === null ? '' : value;
+    if (group.style.transform === next) return 0;
+    group.style.transform = next;
+    return 1;
   }
 
   const sampleAffine = (world, p) => fitter.sample(world, p, true);

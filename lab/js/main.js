@@ -1117,8 +1117,15 @@ window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onCancel);
 window.addEventListener('blur', interruptInteraction);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) interruptInteraction();
+  if (document.hidden) {
+    if (EMBED_PET) suspendFrames();
+    else interruptInteraction();
+  } else {
+    resumeFrames();
+  }
 });
+window.addEventListener('pagehide', () => suspendFrames());
+window.addEventListener('pageshow', () => resumeFrames());
 
 /* ------------------------------------------------------------------ */
 /* 主循环                                                              */
@@ -1164,17 +1171,50 @@ function collectFrameSample(now, simulateMs, renderMs) {
     ` · JS 均值 模拟 ${(sample.simulateMs / count).toFixed(2)} / 渲染 ${(sample.renderMs / count).toFixed(2)} ms`);
 }
 
+let frameRaf = 0;
+let pageSuspended = false;
+let appStarted = false;
+
+function scheduleFrame() {
+  if (frameRaf || pageSuspended) return;
+  frameRaf = requestAnimationFrame(frame);
+}
+
+function suspendFrames() {
+  // 页面进后台/被宿主暂停时停止重绘并放开接触；可见或 pageshow 后从当前姿态继续。
+  if (!EMBED_PET || pageSuspended) return;
+  pageSuspended = true;
+  if (frameRaf) {
+    cancelAnimationFrame(frameRaf);
+    frameRaf = 0;
+  }
+  lastFrameTime = fpsStart = null;
+  fpsN = 0;
+  interruptInteraction();
+}
+
+function resumeFrames() {
+  if (!EMBED_PET || document.hidden) return;
+  pageSuspended = false;
+  lastFrameTime = fpsStart = null;
+  fpsN = 0;
+  // pageshow 会在首次加载完成前触发；等 boot 完成第一次渲染后再允许起帧。
+  if (appStarted) scheduleFrame();
+}
+
 function frame(now) {
+  frameRaf = 0;
+  if (pageSuspended || (EMBED_PET && document.hidden)) return;
   // 头像只占屏幕很小一块：30 Hz 足以保留呼吸和表情，减少常驻绘制开销。
   if (EMBED_AVATAR && now - embedLastFrame < 1000 / 30) {
-    requestAnimationFrame(frame);
+    scheduleFrame();
     return;
   }
   embedLastFrame = now;
   if (!assetLoading.hidden) {
     lastFrameTime = fpsStart = null;
     fpsN = 0;
-    requestAnimationFrame(frame);
+    scheduleFrame();
     return;
   }
   // 帧间真实时间用于 rAF 统计，物理仍限制步长以保护 PBD。
@@ -1206,7 +1246,7 @@ function frame(now) {
     }
   }
 
-  requestAnimationFrame(frame);
+  scheduleFrame();
 }
 
 // 延续原有触摸半径手感，按舞台宽度做尺寸补偿。
@@ -2399,9 +2439,12 @@ async function boot() {
   const [parts] = await Promise.all([loadParts('assets/parts'), loadAvatarAssets()]);
   allParts = parts;
   // SVG 绑定表情时会移动部分节点；为稍后生成留一份作者态表情源。
-  gpuSourceParts = parts.map(part => EXPRESSION_PARTS.has(part.id)
-    ? {...part, group: part.group.cloneNode(true), defs: part.defs.cloneNode(true)}
-    : part);
+  // 嵌入页默认固定用原生 SVG，不会生成 GPU 纹理，省掉克隆和内存。
+  if (!EMBEDDED || requestedRenderer !== 'svg') {
+    gpuSourceParts = parts.map(part => EXPRESSION_PARTS.has(part.id)
+      ? {...part, group: part.group.cloneNode(true), defs: part.defs.cloneNode(true)}
+      : part);
+  }
   scene = buildScene(parts, P, quality);
   bindInteractionItems();
   installAvatarArt();
@@ -2449,7 +2492,9 @@ async function boot() {
   render();
   markEmbedReady();
   syncRendererUi();
-  requestAnimationFrame(frame);
+  appStarted = true;
+  if (EMBED_PET && document.hidden) pageSuspended = true;
+  scheduleFrame();
 }
 
 /** 在躲开的真实尾羽上找一小段往返路径，避免探针擦到遮挡尾巴的头发。 */

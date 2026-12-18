@@ -76,6 +76,7 @@ export class SoftMesh {
       }
     }
 
+    // 数值 kind：0 结构 / 1 剪切 / 2 弯曲 —— 求解热循环里不再比较字符串。
     const add = (i, j, kind) => {
       const a = this.parts[i];
       const b = this.parts[j];
@@ -86,14 +87,14 @@ export class SoftMesh {
     for (let r = 0; r <= this.rows; r++) {
       for (let c = 0; c <= this.cols; c++) {
         const i = idx(c, r);
-        if (c < this.cols) add(i, idx(c + 1, r), 's');
-        if (r < this.rows) add(i, idx(c, r + 1), 's');
+        if (c < this.cols) add(i, idx(c + 1, r), 0);
+        if (r < this.rows) add(i, idx(c, r + 1), 0);
         if (c < this.cols && r < this.rows) {
-          add(i, idx(c + 1, r + 1), 'x');
-          add(idx(c + 1, r), idx(c, r + 1), 'x');
+          add(i, idx(c + 1, r + 1), 1);
+          add(idx(c + 1, r), idx(c, r + 1), 1);
         }
-        if (c < this.cols - 1) add(i, idx(c + 2, r), 'b');
-        if (r < this.rows - 1) add(i, idx(c, r + 2), 'b');
+        if (c < this.cols - 1) add(i, idx(c + 2, r), 2);
+        if (r < this.rows - 1) add(i, idx(c, r + 2), 2);
       }
     }
 
@@ -197,9 +198,16 @@ export class SoftMesh {
     const struct = Math.min(1, P.kStruct * this.kScale);
     const shear = Math.min(1, P.kShear * this.kScale);
     const bend = Math.min(1, P.kBend * this.kScale);
+    // 钉住权重在一帧内不变：每个子步开始前缓存一次，求解循环里不再逐约束读取。
+    const free = this._freeWeights ??= new Float64Array(this.parts.length);
+    const parts = this.parts;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i].pinWeight;
+      free[i] = p >= 1 ? 0 : 1 - p;
+    }
     for (let it = 0; it < iters; it++) {
-      this._solveDistance(struct, shear, bend);
-      this._solveAreas(P);
+      this._solveDistance(struct, shear, bend, free);
+      this._solveAreas(P, free);
       this._solvePins();
     }
 
@@ -217,8 +225,8 @@ export class SoftMesh {
       this.touch(pointer, P);
       // 接触是"硬加"的位移，会在一帧之内把局部三角形撑大（旧版就是这个问题）。
       // 紧跟着把面积约束再解两次，将撑大的部分收回来 —— 留形变、不留放大镜。
-      this._solveAreas(P);
-      this._solveAreas(P);
+      this._solveAreas(P, free);
+      this._solveAreas(P, free);
       this._solvePins();
     }
 
@@ -243,17 +251,21 @@ export class SoftMesh {
     }
   }
 
-  _solveDistance(struct, shear, bend) {
+  _solveDistance(struct, shear, bend, free) {
     const parts = this.parts;
     const cs = this.constraints;
+    const weights = this._kindWeights ??= new Float64Array(3);
+    weights[0] = struct;
+    weights[1] = shear;
+    weights[2] = bend;
     for (let k = 0; k < cs.length; k++) {
       const c = cs[k];
-      const w = c.kind === 's' ? struct : c.kind === 'x' ? shear : bend;
+      const w = weights[c.kind];
       if (w <= 0) continue;
       const a = parts[c.i];
       const b = parts[c.j];
-      const wa = a.pinWeight >= 1 ? 0 : 1 - a.pinWeight;
-      const wb = b.pinWeight >= 1 ? 0 : 1 - b.pinWeight;
+      const wa = free[c.i];
+      const wb = free[c.j];
       const wsum = wa + wb;
       if (wsum <= 0) continue;
 
@@ -287,7 +299,7 @@ export class SoftMesh {
    * 这是图形学里 2D 软体常用的 cell/volume constraint（Rapier 的 2D soft-body
    * 也把三角形单元作为抗面积变形的单元）。
    */
-  _solveAreas(P) {
+  _solveAreas(P, free) {
     const kArea = P.kArea;
     if (!(kArea > 0)) return;
     const parts = this.parts;
@@ -297,9 +309,9 @@ export class SoftMesh {
       const a = parts[t.a];
       const b = parts[t.b];
       const c = parts[t.c];
-      const wa = 1 - Math.min(1, a.pinWeight);
-      const wb = 1 - Math.min(1, b.pinWeight);
-      const wc = 1 - Math.min(1, c.pinWeight);
+      const wa = free[t.a];
+      const wb = free[t.b];
+      const wc = free[t.c];
       if (wa + wb + wc <= 0) continue;
 
       const area = ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * 0.5;
