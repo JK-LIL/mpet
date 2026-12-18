@@ -658,8 +658,8 @@ export function bindDeformer(item) {
   const fitter = poseFitter(mesh);
   const originalTransform = group.getAttribute('transform');
   const originalMatrix = transformList(group.transform?.baseVal);
-  // 手机互动页用 CSS transform：不改写 SVG transform 属性，合成器可复用已光栅化的部件内容。
-  const cssPose = group.ownerDocument.documentElement.classList.contains('embed-pet');
+  // 整体仿射继续写 SVG transform 属性；嵌入页的 CSS matrix 需要逗号分隔，且不保证
+  // 合成器收益，曾让软体部件整体位移被浏览器静默丢弃。路径回退仍写各自几何属性。
   let pose = IDENTITY;
   let restored = true;
   let active = true;
@@ -697,11 +697,7 @@ export function bindDeformer(item) {
     if (pose === matrix) return 0;
     pose = matrix;
     const value = matrix === IDENTITY ? null : matrixText(multiply(originalMatrix, matrix));
-    if (!cssPose) return Number(useAttribute(group, 'transform', originalTransform, value));
-    const next = value === null ? '' : value;
-    if (group.style.transform === next) return 0;
-    group.style.transform = next;
-    return 1;
+    return Number(useAttribute(group, 'transform', originalTransform, value));
   }
 
   const sampleAffine = (world, p) => fitter.sample(world, p, true);

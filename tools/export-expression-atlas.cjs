@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// node tools/export-expression-atlas.cjs [输出目录] [样张目录]
-// 用项目的 Chromium 渲染器离线采样同一套 SVG 表情。运行时只读取 PNG。
+// node tools/export-expression-atlas.cjs [输出目录] [样张目录] [图集倍率]
+// 使用 Chromium 离线采样。运行时从 SVG 与导出清单重建纹理。
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -10,6 +10,8 @@ const {launchChromium} = require('./check-headless-gl.cjs');
 
 const root = path.resolve(__dirname, '..', 'lab');
 const ids = ['face', 'face-pout', 'eyes-open', 'eyes-pout', 'eyes-closed'];
+const DEFAULT_SCALE = 0.6;
+const PART_SCALE = 1.5;
 const axes = {
   face: [0, 1 / 32, 1 / 16, 1 / 8, 3 / 16, 1 / 4, 3 / 8, 1 / 2, 5 / 8,
     3 / 4, 7 / 8, 15 / 16, 31 / 32, 1],
@@ -49,8 +51,8 @@ async function serve() {
   return server;
 }
 
-async function exportPages(page, sampleDirectory) {
-  return page.evaluate(async ({ids, axes, verification}) => {
+async function exportPages(page, sampleDirectory, scale) {
+  return page.evaluate(async ({ids, axes, verification, scale, partScale}) => {
     const {loadParts} = await import('/js/loader.js');
     const {bindExpression} = await import('/js/svg-expression.js');
     const {createGPUExpression} = await import('/js/gpu-expression.js');
@@ -58,7 +60,6 @@ async function exportPages(page, sampleDirectory) {
     const svgNS = 'http://www.w3.org/2000/svg';
     const limit = 2048;
     const gutter = 2;
-    const scale = 0.75;
     const faceIds = ids.slice(0, 2);
     const eyeIds = ids.slice(2);
     const pick = list => items.filter(item => list.includes(item.id));
@@ -88,6 +89,7 @@ async function exportPages(page, sampleDirectory) {
       const svg = document.createElementNS(svgNS, 'svg');
       const defs = document.createElementNS(svgNS, 'defs');
       const art = document.createElementNS(svgNS, 'g');
+      svg.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:inkscape', 'http://www.inkscape.org/namespaces/inkscape');
       svg.setAttribute('viewBox', bounds.join(' '));
       svg.setAttribute('width', width);
       svg.setAttribute('height', height);
@@ -102,13 +104,17 @@ async function exportPages(page, sampleDirectory) {
           return id === 'face-pout' && next?.getAttribute('data-expr-runtime') === 'mouth'
             ? [root, next.cloneNode(true)] : [root];
         }));
-        const url = URL.createObjectURL(new Blob([serializer.serializeToString(svg)], {type: 'image/svg+xml'}));
+        const xml = serializer.serializeToString(svg);
+        const url = URL.createObjectURL(new Blob([xml], {type: 'image/svg+xml'}));
         const image = new Image();
         try {
           image.src = url;
           await image.decode();
           ctx.clearRect(0, 0, width, height);
           ctx.drawImage(image, 0, 0);
+        } catch (error) {
+          const xmlError = new DOMParser().parseFromString(xml, 'image/svg+xml').querySelector('parsererror');
+          throw new Error(`无法栅格化 ${list.join(', ')} (${width}×${height}): ${xmlError?.textContent ?? error.message}`);
         } finally {
           URL.revokeObjectURL(url);
         }
@@ -137,7 +143,7 @@ async function exportPages(page, sampleDirectory) {
     const parts = {};
     const files = {};
     for (const id of ids) {
-      const source = rasterizer([id], 1.5);
+      const source = rasterizer([id], partScale);
       const {pixels, clip} = await source.raster();
       const [left, top, right, bottom] = clip;
       const width = right - left, height = bottom - top;
@@ -212,7 +218,7 @@ async function exportPages(page, sampleDirectory) {
     const tracks = {face: pack(faceSamples, sources.face), eyes: pack(eyeSamples, sources.eyes)};
     const padding = gutter;
     const decodedBytes = [...pages, ...Object.values(parts)].reduce((sum, {width, height}) => sum + width * height * 4, 0);
-    const manifest = {version: 1, axes, pages, tracks, parts, padding, decodedBytes};
+    const manifest = {version: 1, scale, partScale, axes, pages, tracks, parts, padding, decodedBytes};
     const samples = {};
     if (verification.length) {
       const expression = createGPUExpression(manifest, pageCanvases);
@@ -250,7 +256,7 @@ async function exportPages(page, sampleDirectory) {
     }
     binding.destroy();
     return {manifest, files, samples};
-  }, {ids, axes, verification: sampleDirectory ? verification : []});
+  }, {ids, axes, scale, partScale: PART_SCALE, verification: sampleDirectory ? verification : []});
 }
 
 async function writeImages(directory, images) {
@@ -263,14 +269,16 @@ async function writeImages(directory, images) {
 
 async function main() {
   const output = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'assets', 'expression');
-  const sampleDirectory = process.argv[3] ? path.resolve(process.argv[3]) : null;
+  const sampleDirectory = process.argv[3] && process.argv[3] !== '-' ? path.resolve(process.argv[3]) : null;
+  const scale = process.argv[4] === undefined ? DEFAULT_SCALE : Number(process.argv[4]);
+  if (![0.5, 0.6, 0.75].includes(scale)) throw new Error(`不支持的图集倍率 ${scale}`);
   const server = await serve();
   let browser;
   try {
     browser = await launchChromium();
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    const {manifest, files, samples} = await exportPages(page, sampleDirectory);
+    const {manifest, files, samples} = await exportPages(page, sampleDirectory, scale);
     await writeImages(output, files);
     if (sampleDirectory) await writeImages(sampleDirectory, samples);
     await fs.writeFile(path.join(output, 'atlas.json'), JSON.stringify(manifest) + '\n');

@@ -1,6 +1,9 @@
 # 预览/截图临时目录
 headless-browser-*/
 
+# Android 专用离线图集，由 tools/bundle-gpu-atlas.mjs 生成
+/dist/gpu-atlas-prebuilt.js
+
 # 依赖与系统文件
 node_modules/
 .DS_Store

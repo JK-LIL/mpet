@@ -1,70 +1,75 @@
 {
   "version": 1,
-  "scale": 2,
   "padding": 4,
   "parts": {
     "shadow": {
       "file": "shadow.png",
+      "scale": 1,
       "bounds": {
-        "x": 22.5,
-        "y": 711.5,
-        "w": 877,
-        "h": 131
+        "x": 20,
+        "y": 709,
+        "w": 882,
+        "h": 136
       },
-      "width": 1754,
-      "height": 262,
-      "bytes": 639863
+      "width": 882,
+      "height": 136,
+      "bytes": 181150
     },
     "tail": {
       "file": "tail.png",
+      "scale": 1.5,
       "bounds": {
-        "x": 454,
-        "y": 216,
-        "w": 443.5,
-        "h": 576.5
+        "x": 453.3333333333333,
+        "y": 215.33333333333334,
+        "w": 445.3333333333333,
+        "h": 578
       },
-      "width": 887,
-      "height": 1153,
-      "bytes": 942548
+      "width": 668,
+      "height": 867,
+      "bytes": 553603
     },
     "haunches": {
       "file": "haunches.png",
+      "scale": 1,
       "bounds": {
-        "x": 67.5,
-        "y": 557,
-        "w": 593,
-        "h": 225
+        "x": 65,
+        "y": 555,
+        "w": 598,
+        "h": 229
       },
-      "width": 1186,
-      "height": 450,
-      "bytes": 445885
+      "width": 598,
+      "height": 229,
+      "bytes": 128036
     },
     "ears": {
       "file": "ears.png",
+      "scale": 1.5,
       "bounds": {
-        "x": 104,
-        "y": 95,
-        "w": 526,
-        "h": 299.5
+        "x": 103.33333333333333,
+        "y": 94,
+        "w": 527.3333333333334,
+        "h": 301.3333333333333
       },
-      "width": 1052,
-      "height": 599,
-      "bytes": 576757
+      "width": 791,
+      "height": 452,
+      "bytes": 347090
     },
     "body": {
       "file": "body.png",
+      "scale": 1.5,
       "bounds": {
-        "x": 51.5,
-        "y": 236.5,
-        "w": 624.5,
-        "h": 543.5
+        "x": 51.333333333333336,
+        "y": 236,
+        "w": 625.3333333333334,
+        "h": 544.6666666666666
       },
-      "width": 1249,
-      "height": 1087,
-      "bytes": 1540512
+      "width": 938,
+      "height": 817,
+      "bytes": 910911
     },
     "chest-ruff": {
       "file": "chest-ruff.png",
+      "scale": 2,
       "bounds": {
         "x": 99.5,
         "y": 539,
@@ -77,18 +82,20 @@
     },
     "limbs": {
       "file": "limbs.png",
+      "scale": 1.5,
       "bounds": {
-        "x": 185,
-        "y": 665.5,
-        "w": 358,
-        "h": 141.5
+        "x": 184,
+        "y": 664.6666666666666,
+        "w": 360,
+        "h": 142.66666666666666
       },
-      "width": 716,
-      "height": 283,
-      "bytes": 258987
+      "width": 540,
+      "height": 214,
+      "bytes": 156584
     },
     "ahoge": {
       "file": "ahoge.png",
+      "scale": 2,
       "bounds": {
         "x": 271.5,
         "y": 133.5,
@@ -101,18 +108,20 @@
     },
     "hair-wings": {
       "file": "hair-wings.png",
+      "scale": 1.5,
       "bounds": {
-        "x": 17,
-        "y": 190,
-        "w": 672.5,
-        "h": 372.5
+        "x": 16,
+        "y": 188.66666666666666,
+        "w": 674,
+        "h": 374.6666666666667
       },
-      "width": 1345,
-      "height": 745,
-      "bytes": 895671
+      "width": 1011,
+      "height": 562,
+      "bytes": 538752
     },
     "hair-locks": {
       "file": "hair-locks.png",
+      "scale": 2,
       "bounds": {
         "x": 170.5,
         "y": 233,

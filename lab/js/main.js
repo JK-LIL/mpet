@@ -112,12 +112,19 @@ const assetLoadingBar = document.getElementById('assetLoadingBar');
 const assetLoadingCount = document.getElementById('assetLoadingCount');
 const skipGPUButton = document.getElementById('btnSkipGPU');
 const loadingControls = [document.getElementById('hud'), document.getElementById('panel')];
-const assetLoadStats = {done: 0, total: null, label: assetLoadingPhase.textContent, error: '', generationCount: 0, durationMs: 0};
+// 手机互动页的加载层由 CSS 隐藏，但 hidden 属性必须同步为 true，
+// 否则帧循环和指针事件会把“后台准备纹理”误判成前台阻塞加载。
+if (EMBED_PET) assetLoading.hidden = true;
+const assetLoadStats = {done: 0, total: null, label: assetLoadingPhase.textContent, error: '', generationCount: 0, durationMs: 0, textureSource: ''};
 let loadingReturnFocus = null;
 let embedLastFrame = -Infinity;
 let stageRect = null;
 let stageViewBox = '';
 const rendererParam = QS.get('renderer');
+// Android fast path (explicit opt-in): expression atlases arrive in a local
+// classic script next to this page; everything else still generates at runtime.
+const prebuiltAtlasUrl = QS.get('gpuAtlas') === 'prebuilt'
+  ? new URL('gpu-atlas-prebuilt.js', location.href).href : null;
 // 嵌入手机互动页默认走低开销的原生 SVG；?renderer=gpu 仍可显式用于对照。
 let requestedRenderer = rendererParam === 'gpu' || rendererParam === 'svg' ? rendererParam : (EMBEDDED ? 'svg' : 'auto');
 let activeRenderer = 'svg';
@@ -128,6 +135,11 @@ let gpuSourceParts = null;
 let gpuPreparation = null;
 let gpuPreparedItems = null;
 let gpuFailure = '';
+// 手机互动页显式请求 GPU 时，先展示可交互的 SVG 首帧；纹理在 ready 后分批准备，
+// 完成后再自动切换到 WebGL2，避免首屏被整套纹理生成长时间挡住。
+const backgroundGPU = EMBED_PET && requestedRenderer === 'gpu';
+let backgroundGPUStarted = false;
+document.documentElement.dataset.meraRenderer = activeRenderer;
 
 /**
  * 摄像机：世界坐标 1280×900，屏幕可以是任意比例。
@@ -1451,11 +1463,17 @@ let overlayPointerActive = false;
 let overlayPointerTransform = '';
 let overlayPointerStrokeScale = 0;
 
+function usesBackgroundGPU() {
+  return EMBED_PET && requestedRenderer === 'gpu';
+}
+
 function setActiveRenderer(mode) {
   if (activeRenderer === mode) return;
   activeRenderer = mode;
   stage.toggleAttribute('hidden', mode === 'gpu');
   gpuStage.hidden = mode !== 'gpu';
+  document.documentElement.dataset.meraRenderer = mode;
+  window.dispatchEvent(new Event('mera-renderer'));
   stopFrameSample('渲染器已切换，请重新采样');
   syncRendererUi();
 }
@@ -1513,6 +1531,18 @@ function markEmbedReady() {
     if (EMBED_AVATAR) document.documentElement.dataset.meraAvatarReady = 'true';
     window.dispatchEvent(new Event('mera-ready'));
   }));
+}
+
+function armBackgroundGPU() {
+  if (backgroundGPUStarted || !usesBackgroundGPU()) return;
+  backgroundGPUStarted = true;
+  // ready 之后先让首帧和触摸跑起来；空闲时再开始着色器/纹理工作。
+  const start = () => {
+    if (!usesBackgroundGPU()) return;
+    void prepareGPU();
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, {timeout: 700});
+  else setTimeout(start, 300);
 }
 
 function avatarSvg(name) {
@@ -1796,6 +1826,7 @@ function cancelGPUPreparation() {
 async function prepareGPU() {
   if (!allowsWebGL() || !scene || gpuPreparation || gpuRenderer?.diagnostics.contextLost) return;
   if (gpuPreparedItems === scene.items && gpuRenderer?.diagnostics.ready && !gpuFailure) return;
+  const background = usesBackgroundGPU();
   gpuFailure = '';
   try {
     if (!gpuRenderer) {
@@ -1813,7 +1844,7 @@ async function prepareGPU() {
   }
   // 只探测图形通道；自动模式确认软件渲染时不生成任何纹理。
   if (gpuFailure || !allowsWebGL()) {
-    hideAssetLoading();
+    if (!background) hideAssetLoading();
     syncRendererUi();
     return;
   }
@@ -1831,9 +1862,11 @@ async function prepareGPU() {
   };
   const generating = !gpuAssetsPromise;
   if (generating) {
-    Object.assign(assetLoadStats, {error: '', durationMs: 0});
+    Object.assign(assetLoadStats, {error: '', durationMs: 0, textureSource: ''});
+    delete document.documentElement.dataset.meraGpuAtlas;
     updateAssetLoading('正在读取纹理生成清单…');
-    showAssetLoading();
+    // 嵌入互动页首帧已可见：不显示遮罩、不打断触摸，进度只留在调试状态里。
+    if (!background) showAssetLoading();
   }
   syncRendererUi();
   try {
@@ -1842,14 +1875,16 @@ async function prepareGPU() {
       if (!current()) return;
       generationStarted = performance.now();
       assetLoadStats.generationCount++;
-      gpuAssetsPromise = loadGPUAssets(gpuSourceParts, {signal, onProgress(done, total, label) {
+      gpuAssetsPromise = loadGPUAssets(gpuSourceParts, {signal, prebuiltAtlasUrl, onProgress(done, total, label) {
         if (!current()) return;
         generated = total;
         updateAssetLoading(label, done, total + 1);
       }});
-      const {partTextures, expressionManifest, expressionImages} = await gpuAssetsPromise;
+      const {partTextures, expressionManifest, expressionImages, prebuiltAtlas} = await gpuAssetsPromise;
       job.finishTiming();
       if (!current()) return;
+      assetLoadStats.textureSource = prebuiltAtlas ? 'prebuilt' : 'generated';
+      document.documentElement.dataset.meraGpuAtlas = assetLoadStats.textureSource;
       gpuExpression = createGPUExpression(expressionManifest, expressionImages);
       for (let i = 0; i < allParts.length; i++) allParts[i].gpu = partTextures[i];
       gpuSourceParts = null;
@@ -1866,10 +1901,13 @@ async function prepareGPU() {
     if (!ready && !gpuRenderer.diagnostics.contextLost) throw new Error('WebGL2 纹理上传未完成');
     gpuPreparedItems = items;
     if (generating && ready) {
-      render();
-      if (activeRenderer === 'gpu') {
-        updateAssetLoading('加载完成', generated + 1, generated + 1);
-        await assetLoadingPaint();
+      // 后台准备的下一帧渲染会自行切到 WebGL2；普通 Lab 则先画完再收起遮罩。
+      if (!background) {
+        render();
+        if (activeRenderer === 'gpu') {
+          updateAssetLoading('加载完成', generated + 1, generated + 1);
+          await assetLoadingPaint();
+        }
       }
     }
   } catch (error) {
@@ -1882,7 +1920,9 @@ async function prepareGPU() {
     if (gpuPreparation === job) {
       gpuPreparation = null;
       if (items !== scene.items) void prepareGPU();
-      if (!gpuPreparation || gpuExpression) hideAssetLoading();
+      if (!gpuPreparation || gpuExpression) {
+        if (!background) hideAssetLoading();
+      }
       syncRendererUi();
     }
   }
@@ -2479,14 +2519,16 @@ async function boot() {
     };
   }
 
-  const preparing = prepareGPU();
-  const startupSignal = gpuPreparation?.controller.signal;
-  if (startupSignal) {
-    await Promise.race([preparing, new Promise(resolve => startupSignal.addEventListener('abort', resolve, {once: true}))]);
-  } else {
-    await preparing;
+  if (!backgroundGPU) {
+    const preparing = prepareGPU();
+    const startupSignal = gpuPreparation?.controller.signal;
+    if (startupSignal) {
+      await Promise.race([preparing, new Promise(resolve => startupSignal.addEventListener('abort', resolve, {once: true}))]);
+    } else {
+      await preparing;
+    }
+    hideAssetLoading();
   }
-  hideAssetLoading();
   if (DEBUG.probe) runProbe(DEBUG.probe, DEBUG.steps);
   state.frozen = !!DEBUG.probe || DEBUG.freeze;
   render();
@@ -2495,6 +2537,7 @@ async function boot() {
   appStarted = true;
   if (EMBED_PET && document.hidden) pageSuspended = true;
   scheduleFrame();
+  if (backgroundGPU) armBackgroundGPU();
 }
 
 /** 在躲开的真实尾羽上找一小段往返路径，避免探针擦到遮挡尾巴的头发。 */

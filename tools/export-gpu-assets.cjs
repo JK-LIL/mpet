@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rebuild the non-expression GPU textures: node tools/export-gpu-assets.cjs
+// node tools/export-gpu-assets.cjs [output directory] [interactive|1|1.5|2]
 const {mkdirSync, readFileSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {launchChromium} = require('./check-headless-gl.cjs');
@@ -8,29 +8,36 @@ const ASSETS = join(__dirname, '..', 'lab', 'assets');
 const INPUT = join(ASSETS, 'parts');
 const OUTPUT = join(ASSETS, 'gpu');
 const VERSION = 1;
-const SCALE = 2;
 const PADDING = 4;
 const TEXTURE_LIMIT = 2048;
-const STATIC_IDS = new Set([
-  'shadow', 'tail', 'haunches', 'ears', 'body', 'chest-ruff', 'limbs',
-  'ahoge', 'hair-wings', 'hair-locks',
-]);
+const INTERACTIVE_SCALES = {
+  shadow: 1,
+  tail: 1.5,
+  haunches: 1,
+  ears: 1.5,
+  body: 1.5,
+  'chest-ruff': 2,
+  limbs: 1.5,
+  ahoge: 2,
+  'hair-wings': 1.5,
+  'hair-locks': 2,
+};
 
 // Chromium rasterizes the exported SVG directly, including internal <use>, clips and filters.
-async function rasterize({parts, viewBox, scale, padding, textureLimit}) {
+async function rasterize({parts, viewBox, padding, textureLimit}) {
   const [worldX, worldY, worldWidth, worldHeight] = viewBox;
   const source = document.createElement('canvas');
-  source.width = worldWidth * scale;
-  source.height = worldHeight * scale;
   const ctx = source.getContext('2d', {willReadFrequently: true});
   const parser = new DOMParser();
   const serializer = new XMLSerializer();
   const results = [];
 
-  for (const {id, svg} of parts) {
+  for (const {id, svg, scale} of parts) {
+    source.width = worldWidth * scale;
+    source.height = worldHeight * scale;
     const root = parser.parseFromString(svg, 'image/svg+xml').documentElement;
     if (root.localName !== 'svg') throw Error(`${id}: invalid SVG`);
-    // Give Chromium the target intrinsic size so gradients and filter edges are sampled at 2×.
+    // Rasterize the complete viewport on the same pixel grid as the runtime.
     root.setAttribute('width', source.width);
     root.setAttribute('height', source.height);
     const url = URL.createObjectURL(new Blob([serializer.serializeToString(root)], {type: 'image/svg+xml'}));
@@ -73,6 +80,7 @@ async function rasterize({parts, viewBox, scale, padding, textureLimit}) {
       padding, padding, contentWidth, contentHeight);
     results.push({
       id,
+      scale,
       bounds: {
         x: worldX + (left - padding) / scale,
         y: worldY + (top - padding) / scale,
@@ -88,9 +96,12 @@ async function rasterize({parts, viewBox, scale, padding, textureLimit}) {
 }
 
 async function main() {
+  const output = process.argv[2] ?? OUTPUT;
+  const profile = process.argv[3] ?? 'interactive';
+  if (!['interactive', '1', '1.5', '2'].includes(profile)) throw Error(`Invalid GPU texture profile: ${profile}`);
   const source = JSON.parse(readFileSync(join(INPUT, 'parts.json'), 'utf8'));
-  const parts = source.parts.filter(({id}) => STATIC_IDS.has(id));
-  if (parts.length !== STATIC_IDS.size || new Set(parts.map(({id}) => id)).size !== STATIC_IDS.size) {
+  const parts = source.parts.filter(({id}) => Object.hasOwn(INTERACTIVE_SCALES, id));
+  if (parts.length !== Object.keys(INTERACTIVE_SCALES).length || new Set(parts.map(({id}) => id)).size !== parts.length) {
     throw Error('Expected exactly one SVG for each static GPU part');
   }
   const browser = await launchChromium();
@@ -98,25 +109,28 @@ async function main() {
   try {
     const page = await browser.newPage();
     textures = await page.evaluate(rasterize, {
-      parts: parts.map(({id, file}) => ({id, svg: readFileSync(join(INPUT, file), 'utf8')})),
-      viewBox: source.viewBox, scale: SCALE, padding: PADDING, textureLimit: TEXTURE_LIMIT,
+      parts: parts.map(({id, file}) => ({
+        id, svg: readFileSync(join(INPUT, file), 'utf8'),
+        scale: profile === 'interactive' ? INTERACTIVE_SCALES[id] : Number(profile),
+      })),
+      viewBox: source.viewBox, padding: PADDING, textureLimit: TEXTURE_LIMIT,
     });
   } finally {
     await browser.close();
   }
 
-  mkdirSync(OUTPUT, {recursive: true});
-  const manifest = {version: VERSION, scale: SCALE, padding: PADDING, parts: {}};
+  mkdirSync(output, {recursive: true});
+  const manifest = {version: VERSION, padding: PADDING, parts: {}};
   let totalBytes = 0;
-  for (const {id, bounds, width, height, png} of textures) {
+  for (const {id, scale, bounds, width, height, png} of textures) {
     const file = `${id}.png`;
     const data = Buffer.from(png, 'base64');
-    writeFileSync(join(OUTPUT, file), data);
-    manifest.parts[id] = {file, bounds, width, height, bytes: data.length};
+    writeFileSync(join(output, file), data);
+    manifest.parts[id] = {file, scale, bounds, width, height, bytes: data.length};
     totalBytes += data.length;
-    console.log(`${file}: ${width}×${height}, ${data.length} bytes`);
+    console.log(`${file}: ${scale}×, ${width}×${height}, ${data.length} bytes`);
   }
-  writeFileSync(join(OUTPUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  writeFileSync(join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   console.log(`${textures.length} GPU textures, ${totalBytes} bytes total`);
 }
 

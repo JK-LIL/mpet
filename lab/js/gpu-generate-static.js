@@ -10,20 +10,33 @@ export function validateTexture(entry, padding, id) {
   }
 }
 
+/** Nearest integer if within floating-point epsilon, else null. */
+function nearInteger(value) {
+  if (!Number.isFinite(value)) return null;
+  const rounded = Math.round(value);
+  return Math.abs(value - rounded) < 1e-7 ? rounded : null;
+}
+
 /** Read fresh artwork instead of cloning an SVG group that the live renderer mutates. */
 export async function generateStaticTexture(svgText, entry, {viewBox, scale, padding, id, signal}) {
   validateTexture(entry, padding, id);
   signal?.throwIfAborted();
+  if (!Number.isFinite(scale) || scale <= 0) throw new Error(`部件 ${id} 的纹理倍率无效`);
   const imageSVG = new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement;
   if (imageSVG.localName !== 'svg' || imageSVG.namespaceURI !== SVG_NS) throw new Error(`部件 ${id} 的纹理源 SVG 无效`);
   const [x, y, worldWidth, worldHeight] = viewBox;
-  const fullWidth = worldWidth * scale;
-  const fullHeight = worldHeight * scale;
+  // 1.5× 等半像素倍率会把整数世界坐标变成 IEEE-754 的 123.49999999999999；
+  // 仅接受最近整数（<1e-7）的偏差并把源坐标取整，bounds/UV 契约保持不变。
+  const fullWidth = nearInteger(worldWidth * scale);
+  const fullHeight = nearInteger(worldHeight * scale);
   const {bounds, width, height} = entry;
-  const sx = (bounds.x - x) * scale;
-  const sy = (bounds.y - y) * scale;
-  if (![fullWidth, fullHeight, sx, sy].every(Number.isSafeInteger) || !(fullWidth > 0) || !(fullHeight > 0) ||
-      width !== bounds.w * scale || height !== bounds.h * scale) {
+  const sx = nearInteger((bounds.x - x) * scale);
+  const sy = nearInteger((bounds.y - y) * scale);
+  const pixelWidth = nearInteger(bounds.w * scale);
+  const pixelHeight = nearInteger(bounds.h * scale);
+  if (fullWidth === null || fullHeight === null || sx === null || sy === null ||
+      pixelWidth === null || pixelHeight === null || !(fullWidth > 0) || !(fullHeight > 0) ||
+      width !== pixelWidth || height !== pixelHeight) {
     throw new Error(`部件 ${id} 的纹理与原 SVG 像素网格不一致`);
   }
   // Match the reference export: rasterize the whole viewport first so filters and
