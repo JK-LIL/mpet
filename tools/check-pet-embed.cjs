@@ -4,7 +4,8 @@
 //   MERA_QA_BUNDLE=/tmp/mera-71345c3.html node tools/check-pet-embed.cjs /tmp/mera-old-css css
 //   MERA_QA_BUNDLE=/tmp/mera-006f543.html node tools/check-pet-embed.cjs /tmp/mera-good-css css
 // MERA_QA_GPU_TIMEOUT_MS 覆盖 GPU 切换等待上限（默认 180 s，含 SwiftShader 生成时间）。
-// MERA_QA_THEME_RENDERER=svg|gpu 覆盖深色主题用例的渲染器（默认 gpu，对应 Android 宿主 URL）。
+// Android 正式路径要求 dist/gpu-atlas-prebuilt.js；可用 MERA_QA_PREBUILT 覆盖其路径。
+// 脚本会把 HTML 与预烘焙脚本复制到 <输出目录>/apk-layout/ 后以 file:// 加载（模拟 APK 同目录）。
 //
 // 目标是真实交互，而不是 ?probe 的定格结果：
 // - CDP 触摸事件（isTrusted pointerdown/move/up）从当前画面动态找头/爪落点，不依赖固定像素；
@@ -950,8 +951,6 @@ async function runCss({browser, bundle, directory}) {
       assert(limb && limb.peak >= 6, `${kind}: 爪子没有产生足够形变: ${JSON.stringify(limb)}`);
       paws.push(resultSummary(result));
     }
-    await page.evaluate(() => { window.__mera.state.frozen = false; });
-    await raf(page, 2);
     const finalShot = await screenshot(page, directory, 'css-final.png');
     shots.final = finalShot.name;
     const finalInfo = await assertTransparentBackground(page, finalShot.png);
@@ -1232,11 +1231,10 @@ async function runGpu({browser, bundle, directory}) {
 }
 
 // ---------------------------------------------------------------------------
-// 深色主题用例：默认走 Android 宿主的 GPU URL；也可用 MERA_QA_THEME_RENDERER=svg 降本
+// 深色主题用例：直接走 Android 宿主的 gpu + prebuilt 组合
 // ---------------------------------------------------------------------------
 async function runTheme({browser, bundle, directory}) {
-  const renderer = process.env.MERA_QA_THEME_RENDERER === 'svg' ? 'svg' : 'gpu';
-  const opened = await openPetPage(browser, bundle, {theme: 'dark', renderer, gpuAtlas: renderer === 'gpu' ? 'prebuilt' : null});
+  const opened = await openPetPage(browser, bundle, {theme: 'dark', renderer: 'gpu', gpuAtlas: 'prebuilt'});
   try {
     const {page} = opened;
     const ready = await waitReady(page);
@@ -1260,20 +1258,16 @@ async function runTheme({browser, bundle, directory}) {
     checkPointerBasics(quick, 'head');
     assert.equal(quick.metrics.css.invalid, 0, '深色首帧拖动出现被拒 CSS 写入');
     if (quick.metrics.baselineRenderer === 'svg' && quick.metrics.renderer === 'svg') assertSvgPose(quick, '深色首帧 SVG 拖动');
+    await waitForGpu(page);
+    await assertPrebuiltAtlas(page, opened, '深色 GPU 用例');
 
-    if (renderer === 'gpu') {
-      await waitForGpu(page);
-      await assertPrebuiltAtlas(page, opened, '深色 GPU 用例');
-    } else {
-      await assertSurface(page, 'svg');
-    }
     await setFrozen(page, true);
-    const finalShot = await screenshot(page, directory, `theme-dark-${renderer}.png`);
+    const finalShot = await screenshot(page, directory, 'theme-dark-gpu.png');
     const finalPixels = await assertTransparentBackground(page, finalShot.png);
     const themeToggle = await (async () => {
       await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
       await raf(page, 3);
-      const lightShot = await screenshot(page, directory, `theme-${renderer}-light-toggle.png`);
+      const lightShot = await screenshot(page, directory, 'theme-gpu-light-toggle.png');
       const lightPixels = await assertTransparentBackground(page, lightShot.png);
       const compare = alphaCompare(finalShot.png, lightShot.png);
       assert(compare.imageDiff.ratio <= 0.002, `深/浅主题切换改变了角色像素: ${JSON.stringify(compare.imageDiff)}`);
@@ -1282,57 +1276,35 @@ async function runTheme({browser, bundle, directory}) {
       return {compare, lightShot: lightShot.name, lightPixels: lightPixels.stats, lightPng: lightShot.png};
     })();
     const composites = {
-      dark: await writeComposites(finalShot.png, directory, `theme-dark-${renderer}`),
-      light: await writeComposites(themeToggle.lightPng, directory, `theme-${renderer}-light`),
+      dark: await writeComposites(finalShot.png, directory, 'theme-dark-gpu'),
+      light: await writeComposites(themeToggle.lightPng, directory, 'theme-gpu-light'),
     };
     await setFrozen(page, false);
     await raf(page, 2);
 
-    if (renderer === 'gpu') {
-      const state = await assertGpuActive(page, {label: '深色 GPU'});
-      const head = await runGesture(page, session, {
-        kind: 'head', nominal: [410, 312], label: 'head-dark-gpu', directory, seed: 12, duringShot: 'theme-dark-head-active.png',
-      });
-      checkPointerBasics(head, 'head');
-      assert.equal(head.metrics.baselineRenderer, 'gpu');
-      assert(head.metrics.mesh.body && head.metrics.mesh.body.delta > 1.5, '深色 GPU 头部拖动没有带动身体');
-      const paw = await runGesture(page, session, {
-        kind: 'paw-left', nominal: [269, 750], label: 'paw-dark-gpu', directory, seed: 13,
-      });
-      checkPointerBasics(paw, 'paw-left');
-      assert(paw.metrics.mesh.limbs && paw.metrics.mesh.limbs.peak >= 6, '深色 GPU 爪子拖动形变不足');
-      assert.equal(paw.metrics.css.invalid, 0);
-      await assertGpuActive(page, {label: '深色 GPU 触控后'});
-      const events = await readRendererEvents(page);
-      assert.equal(events.ready.length, 1, '深色主题 mera-ready 应只派发一次');
-      await assertPrebuiltAtlas(page, opened, '深色 GPU 触控后');
-      await assertNoPageIssues(opened, 'theme');
-      const {lightPng: _lightPng, ...themeReport} = themeToggle;
-      return {
-        renderer, readyMs: ready.at, initial, quick: resultSummary(quick),
-        themeToggle: themeReport, composites, gpu: state, head: resultSummary(head), paw: resultSummary(paw),
-        shots: {ready: readyShot.name, final: finalShot.name, headActive: 'theme-dark-head-active.png'},
-        readyPixels: readyPixels.stats, finalPixels: finalPixels.stats, browserAnnotations: opened.warnings,
-      };
-    }
-
+    const state = await assertGpuActive(page, {label: '深色 GPU'});
     const head = await runGesture(page, session, {
-      kind: 'head', nominal: [410, 312], label: 'head-dark-svg', directory, seed: 12,
+      kind: 'head', nominal: [410, 312], label: 'head-dark-gpu', directory, seed: 12, duringShot: 'theme-dark-head-active.png',
     });
     checkPointerBasics(head, 'head');
-    assertSvgPose(head, '深色 SVG 头部');
+    assert.equal(head.metrics.baselineRenderer, 'gpu');
+    assert(head.metrics.mesh.body && head.metrics.mesh.body.delta > 1.5, '深色 GPU 头部拖动没有带动身体');
     const paw = await runGesture(page, session, {
-      kind: 'paw-left', nominal: [269, 750], label: 'paw-dark-svg', directory, seed: 13,
+      kind: 'paw-left', nominal: [269, 750], label: 'paw-dark-gpu', directory, seed: 13,
     });
     checkPointerBasics(paw, 'paw-left');
+    assert(paw.metrics.mesh.limbs && paw.metrics.mesh.limbs.peak >= 6, '深色 GPU 爪子拖动形变不足');
     assert.equal(paw.metrics.css.invalid, 0);
-    assert(paw.metrics.mesh.limbs && paw.metrics.mesh.limbs.peak >= 6, '深色 SVG 爪子拖动形变不足');
+    await assertGpuActive(page, {label: '深色 GPU 触控后'});
+    const events = await readRendererEvents(page);
+    assert.equal(events.ready.length, 1, '深色主题 mera-ready 应只派发一次');
+    await assertPrebuiltAtlas(page, opened, '深色 GPU 触控后');
     await assertNoPageIssues(opened, 'theme');
     const {lightPng: _lightPng, ...themeReport} = themeToggle;
     return {
-      renderer, readyMs: ready.at, initial, quick: resultSummary(quick), themeToggle: themeReport, composites,
-      head: resultSummary(head), paw: resultSummary(paw),
-      shots: {ready: readyShot.name, final: finalShot.name},
+      renderer: 'gpu', readyMs: ready.at, initial, quick: resultSummary(quick),
+      themeToggle: themeReport, composites, gpu: state, head: resultSummary(head), paw: resultSummary(paw),
+      shots: {ready: readyShot.name, final: finalShot.name, headActive: 'theme-dark-head-active.png'},
       readyPixels: readyPixels.stats, finalPixels: finalPixels.stats, browserAnnotations: opened.warnings,
     };
   } catch (error) {
@@ -1344,7 +1316,7 @@ async function runTheme({browser, bundle, directory}) {
 }
 
 // ---------------------------------------------------------------------------
-// 启动失败回退：WebGL2 创建不可用 + 运行时纹理生成失败（如候选仍走运行时生成）
+// 启动失败回退：WebGL2 创建不可用 + 静态纹理生成解码失败
 // ---------------------------------------------------------------------------
 async function runFallback({browser, bundle, directory}) {
   const result = {};
