@@ -1,6 +1,6 @@
 # Mera · SVG 母版与 GPU 动效实验室
 
-当前候选保留 SVG 美术母版，提供 WebGL2 二维纹理网格和 SVG 两条绘制路径。物理网格每帧只提交顶点位置，复用纹理、UV 和索引，不再把密集毛丝展开为动态 SVG 路径。口鼻和眉眼使用首次加载时生成的表情图集，最多四帧预乘 alpha 插值，共用头部姿态。原生 SVG 渲染器作为明确提示的回退和对照保留。
+当前候选保留 SVG 美术母版，提供 WebGL2 二维纹理网格和 SVG 两条绘制路径。物理网格每帧只提交顶点位置，复用纹理、UV 和索引，不再把密集毛丝展开为动态 SVG 路径。口鼻和眉眼使用四页表情图集，最多四帧预乘 alpha 插值，共用头部姿态；图集可以由首次加载现场生成，也可以由 Android 快速路径的预烘焙脚本解码。原生 SVG 渲染器作为明确提示的回退和对照保留。
 
 用户在 Adreno 730 的原生浏览器环境提供了 WebGL2、rAF 120 FPS 的截图，并报告稳定 120。它是该设备的用户现场结果，不是覆盖所有手机与互动场景的实验室保证。容器测试仍使用 SwiftShader 软件通道。页面「渲染详情」显示实际 GL 设备名称及检测到的软件渲染迹象。
 
@@ -18,15 +18,19 @@
 
 ## Android WebView 嵌入
 
-离线页也供安卓 WebView 使用。`?embed=avatar` 只留透明角色画面，宿主裁圆并处理点击，并用 `window.meraAvatarSetState(...)` 切换状态。`?embed=pet&theme=light|dark` 铺满整个 WebView，背景透明，底色和底部按钮由宿主绘制，HUD、调参面板、提示、指针环和加载条全部不显示；`theme` 写入 `html[data-theme]`，角色素材不随主题变色。互动页默认使用低开销的原生 SVG（不生成 WebGL 纹理，`?renderer=gpu` 仅用于对照），忽略本地保存的画面缩放，窗口尺寸或横竖屏变化后按 contain 重新构图；常见竖屏构图保持原 Lab 的取景，只有底部空间不足以容纳前爪最大下拉时才在横屏等场景缩小并略上移画面，保留摸头、揉耳、逗尾巴、拉爪回弹等完整触摸互动和原 Lab 的屏幕坐标换算。两种嵌入都在完整首帧后添加 `html.is-ready`、写入 `html.dataset.meraReady = 'true'` 并派发 `mera-ready`，宿主据此显示 WebView；普通 Lab 不受影响。
+离线页也供安卓 WebView 使用。`?embed=avatar` 只留透明角色画面，宿主裁圆并处理点击，并用 `window.meraAvatarSetState(...)` 切换状态。`?embed=pet&theme=light|dark` 铺满整个 WebView，背景透明，底色和底部按钮由宿主绘制，HUD、调参面板、提示、指针环和加载条全部不显示；`theme` 写入 `html[data-theme]`，角色素材不随主题变色。它忽略本地保存的画面缩放，窗口尺寸或横竖屏变化后按 contain 重新构图；常见竖屏构图保持原 Lab 的取景，只有底部空间不足以容纳前爪最大下拉时才在横屏等场景缩小并略上移画面，保留摸头、揉耳、逗尾巴、拉爪回弹等完整触摸互动和原 Lab 的屏幕坐标换算。
+
+互动页未传 `renderer` 时默认使用原生 SVG。Android 宿主显式请求 `?embed=pet&theme=light|dark&renderer=gpu&gpuAtlas=prebuilt`，默认使用预生成的表情图集。GPU 模式先把可交互的 SVG 首帧显示出来：`html.is-ready`、`html.dataset.meraReady = 'true'` 和 `mera-ready` 在首帧后只发一次。后台准备纹理不显示加载条、不打断触摸，完成后自动切到 WebGL2；切换时更新 `html.dataset.meraRenderer`（`svg`/`gpu`）并派发 `mera-renderer`。GPU 纹理成功载入后，`html.dataset.meraGpuAtlas = 'prebuilt' | 'generated'` 记录来源。WebGL2 创建或上传失败、上下文丢失时界面回退 SVG，`ready` 不撤销；上下文恢复后重新上传保留的 canvas，不重新生成纹理。普通 Lab 仍在首帧前显示加载遮罩，并等纹理准备完成后再进入互动。
+
+`gpuAtlas=prebuilt` 只对 GPU 模式生效，并尝试从页面同目录加载经典脚本 `<script src="gpu-atlas-prebuilt.js">`（Android 放在 `assets/mera/`）：它只携带 4 张表情图集页的 base64 数据（无损 WebP），静态 10 件和 5 张表情单件仍按原流程在运行时生成。脚本缺失、清单签名不符、页数/尺寸/类型无效或图片解码失败时静默回退到完整运行时生成，并且每个页面会话只尝试一次；data URL、全局引用和脚本元素在像素复制到 canvas 后释放。脚本必须用普通 script，不能用 ES module 或 fetch/XHR，因为 WebView 保持 `allowFileAccessFromFileURLs=false`、`setBlockNetworkLoads(true)`。
 
 ## GPU 资源与画质预算
 
-九个非面部动件和地面阴影按 2× 从 SVG 绘制为内存 canvas，保留透明柔边。眉眼与口鼻按固定采样参数生成五页图集，最大页边 1982 px。不把结果编码为 PNG/Base64；直接上传 WebGL，保留源 canvas 供上下文恢复。生成分批让出主线程，加载期间暂停互动模拟，完成后进入游戏。失败、取消或选择 SVG 时退出加载界面。
+地面阴影和后腿按 1×、多数静态部件按 1.5×、胸毛/呆毛/额前发作 2× 从 SVG 绘制为内存 canvas，保留透明柔边；具体倍率由 `lab/assets/gpu/manifest.json` 的每个 `parts[id].scale` 决定。4 张表情图集页按 0.6× 采样（616 个唯一帧，最大页边 2040 px），5 张表情单件按 `partScale=1.5` 生成。运行时生成的 canvas 不编码为 PNG/Base64，直接上传 WebGL，并保留源 canvas 供上下文恢复；普通 Lab 在生成时显示遮罩并暂停互动，嵌入页 GPU 路径在首帧后后台生成。可选的 Android 预烘焙脚本只把 4 页无损 WebP 以 base64 放进独立本地脚本，不进共享 HTML，也不改变静态/单件的生成流程。
 
-这减少的是下载体积，不是最终纹理尺寸：原有纹理基级约 85.37 MiB，含非图集 mipmap 约 93.90 MiB；脚部表情另复用一张 342×114 双槽内存 canvas（RGBA8 约 152.3 KiB，羞红/羞纹与热红两槽，CPU 源画布和 GPU 上传各一份名义像素存储，不扩展原有表情主图集轴），源画布和浏览器绘制缓存另占内存。生成时只保留最终图集和当前待绘 SVG 图像，不像离线导出那样保留数百份 ImageData。首次启动需要计算时间，本轮未加入跨次 IndexedDB 缓存。放大视图仍是有限分辨率纹理，细毛和表情边缘比原 SVG 更柔。
+无损 WebP 减小下载体积，降低分件采样倍率则减少纹理像素。按每层实际宽高计算，RGBA8 基级约 54.29 MiB（静态 13.41 + 图集页 38.41 + 单件 2.47），含非图集 mipmap 约 59.56 MiB。脚部表情另复用一张 342×114 双槽内存 canvas（RGBA8 约 152.3 KiB，羞红/羞纹与热红两槽，CPU 源画布和 GPU 上传各一份名义像素存储，不扩展原有表情主图集轴），源画布和浏览器绘制缓存另占内存。生成时只保留最终图集和当前待绘 SVG 图像，不像离线导出那样保留数百份 ImageData。纯运行时首次启动仍要计算约 631 个生成步骤（10 静态 + 5 单件 + 616 图集帧）；预烘焙只跳过图集帧。放大视图仍是有限分辨率纹理，细毛和表情边缘比原 SVG 更柔。
 
-仅修改 JS/CSS 时重建单文件即可。改 SVG 或表情绘制逻辑后，须先重导出两类资源，再打包：
+仅修改 JS/CSS 时重建单文件即可。改 SVG 或表情绘制逻辑后，须先重导出两类资源，再打包。默认命令分别生成 616 个唯一表情帧、四页 `atlas.json` 和混合静态倍率；`export-expression-atlas.cjs` 的默认图集倍率为 0.6，`export-gpu-assets.cjs` 默认使用 `interactive` 混合档。
 
 ```bash
 node tools/export-gpu-assets.cjs
@@ -34,7 +38,19 @@ node tools/export-expression-atlas.cjs
 node tools/bundle-lab.mjs
 ```
 
-导出工具仍用于维护裁剪边界、图集布局和旧 PNG 基线；单文件构建不内联这些 PNG。运行时只在加载阶段栅格化 SVG，正常互动不逐帧生成图片。无 WebGL2、贴图过大、资源缺失或上传失败时回退 SVG 并显示原因；上下文恢复后在同一 canvas 重建资源，互动场景继续沿用。
+导出工具仍用于维护裁剪边界、图集布局和 PNG 基线；单文件构建不内联这些 PNG。运行时只在加载阶段栅格化 SVG，正常互动不逐帧生成图片。无 WebGL2、贴图过大、资源缺失或上传失败时回退 SVG；`gpuAtlas=prebuilt` 的本地脚本问题则静默回退完整运行时生成。上下文恢复后在同一 canvas 重建资源，互动场景继续沿用。
+
+清单约定：静态 `manifest.json` 顶层保留 `version`、`padding`，倍率写在各 `parts[id].scale`（旧顶层 `scale` 仅作兼容回退）；`bounds` 仍是世界坐标，`width`/`height` 是整数像素。表情 `atlas.json` 顶层使用 `scale`（图集采样倍率）、`partScale`（5 张单件倍率）和 `padding`。运行时只从清单读取倍率，不写死候选档位；1.5× 这类半像素倍率按“与最近整数相差 <1e-7”校验像素网格，并用取整后的源坐标。
+
+Android 预烘焙脚本是可选的独立打包产物，仓库不保存 WebP 副本：
+
+```bash
+node tools/bundle-lab.mjs
+python3 tools/export-atlas-webp.py /tmp/mera-atlas-webp
+node tools/bundle-gpu-atlas.mjs /tmp/mera-atlas-webp
+```
+
+`export-atlas-webp.py` 需要 libpng/libwebp，会逐页校验无损 WebP 的 RGBA 与尺寸（本机 libwebp 1.3.2；四页共 4,965,520 B）；`bundle-gpu-atlas.mjs` 读取 `lab/assets/expression/atlas.json` 与临时目录里的 `atlas-0.webp`…，输出 `dist/gpu-atlas-prebuilt.js`（约 6.31 MiB，含 atlas 原文的 FNV-1a 签名）。把该脚本与 `mera-lab.html` 放同目录，Android 分别复制到 `assets/mera/mera.html` 和 `assets/mera/gpu-atlas-prebuilt.js`。若只需要普通单文件版，可跳过后两条命令；运行 `gpuAtlas=prebuilt` 但脚本缺失时会自动完整生成。
 
 ## r11 SVG 历史帧率实测
 
@@ -90,12 +106,13 @@ node tools/bundle-lab.mjs
 | `lab/js/paw-expression.js` | 将脚部享受/害羞/生气状态合成为共享表情与轻量腮红，供两渲染后端使用 |
 | `lab/js/main.js` | 输入、触摸部位、头部姿态、参数、交互时间、调试探针 |
 | `lab/js/gpu-render.js` | WebGL2 纹理网格、图集预乘混合、设备诊断和上下文恢复 |
-| `lab/js/gpu-expression.js`、`lab/js/gpu-assets.js` | 表情帧选择、共享头部仿射与首次纹理生成调度 |
-| `lab/js/gpu-generate-static.js`、`lab/js/gpu-generate-expression.js` | 从原 SVG 生成内存纹理与表情图集，提供真实进度和取消 |
+| `lab/js/gpu-expression.js`、`lab/js/gpu-assets.js` | 表情帧选择、共享头部仿射、预烘焙图集脚本加载/回退与首次纹理生成调度 |
+| `lab/js/gpu-generate-static.js`、`lab/js/gpu-generate-expression.js` | 从原 SVG 生成内存纹理与表情图集，提供真实进度和取消；预烘焙路径只生成 5 张单件 |
 | `lab/js/svg-render.js` | SVG 对照的镜头、呼吸与部件显示，根据网格生命周期复用绑定 |
 | `lab/js/svg-deform.js` | 把局部形变映射到轮廓、毛流与裁剪路径 |
 | `lab/js/svg-expression.js` | 驱动眼睛、眉毛、口鼻及脸颊 |
 | `lab/js/config.js` | 默认值、面板范围与各部件的网格密度 |
+| `tools/bundle-gpu-atlas.mjs`、`tools/export-atlas-webp.py` | 把四张表情图集页编码为无损 WebP，生成带清单签名的 Android 预烘焙脚本 |
 
 ### 从触摸到画面
 
@@ -192,6 +209,12 @@ node tools/check-runtime-generation.cjs /tmp/mera-runtime-fallback auto svg skip
 
 检查包小于 2 MiB、不含 PNG；强制 WebGL2 生成 631 项并上传；加载进度、模拟暂停、离线请求、取消/失败回退、恢复时不重生成。首次生成测试允许较长就绪等待。像素/触控对照可用 `tools/check-gpu-lab.cjs`，`MERA_QA_CASES` 可筛选用例。下列原生 SVG 历史用例须指定 SVG 封存包或 `renderer=svg`，不能把新的默认 auto 当成旧全 SVG 版。
 
+Android 嵌入页专项（`tools/check-pet-embed.cjs`，QA 独立维护）覆盖真实 CDP 拖动、整体 SVG 位姿、首帧与超时、GPU 激活与真实 WebGL2 绘制、预烘焙脚本、深浅主题、启动失败/上下文丢失回退及头像独立路径。它默认要求 `dist/gpu-atlas-prebuilt.js` 存在，并把它和 `mera-lab.html` 复制到同一临时目录按 Android 布局以 `file://` 读取；没有该脚本时可用 `renderer=svg` 相关用例或先按上一节生成。GPU 与纯运行时用例会等待纹理准备，在 SwiftShader 上需要较长超时：
+
+```bash
+node tools/check-pet-embed.cjs /tmp/mera-pet-embed all
+```
+
 以下命令复用项目的 Chromium 启动器，在当前 Android PRoot 环境中运行。普通手机打开离线文件不需要这些工具。先让基线和新版分别独占浏览器，避免其他测试同时消耗 CPU。截图和 JSON 报告写入各自的输出目录。
 
 ```bash
@@ -213,22 +236,16 @@ MERA_QA_BUNDLE=dist/mera-r10.html node tools/check-motion-speed.cjs /tmp/mera-r1
 node tools/check-motion-speed.cjs /tmp/mera-r11-motion
 ```
 
-## 互动页性能基准（embed=pet）
+## 互动页 GPU 路径与性能口径（embed=pet）
 
-`?embed=pet` 的部件级位姿用 CSS `transform` 写入（不再改 SVG `transform` 属性），几何与数值不变，但 Chromium 可以复用已光栅化的部件内容，避免每帧整部件重绘；`getScreenCTM()` 仍反映最终位姿，读取 `getAttribute('transform')` 的旧脚本在 pet 模式应改用 `getScreenCTM()` / `DOMMatrix`。普通 Lab 与头像嵌入保持原属性写法。页面进入后台（`visibilitychange` / `pagehide`）时停掉 rAF 并结束接触，回到前台或 `pageshow` 后从当前姿态继续；`meraReady` / `mera-ready` 的就绪约定不变。
+`?embed=pet` 的软体整体姿态始终写 SVG `transform` 属性；拟合失败时仍回退到逐点路径。曾试验的 CSS `matrix` 分支需要用逗号分隔参数，而旧实现用空格，Chromium 会静默忽略，导致软体部件整体动作丢失。该分支已经撤回；早先依赖它的触控 FPS 数据（包括 `71345c3` 候选）不再有效，不作为优化证据。`?probe=...` 走精确逐点路径，也不能替代真实手势验收。
 
-冷启与持续触控前后对照（同机、独占浏览器、只读）：
+嵌入页未传 `renderer` 时默认仍是 SVG。Android 宿主的 GPU 路径显式使用 `renderer=gpu`；`gpuAtlas=prebuilt` 只减少图集帧生成。GPU 模式下 `mera-ready` 标记的是可操作的首个 SVG 帧，不是 GPU 已就绪：切换 WebGL2 时 `html.dataset.meraRenderer` 变为 `gpu` 并派发 `mera-renderer`，纹理载入后 `html.dataset.meraGpuAtlas` 为 `prebuilt` 或 `generated`。后台准备不显示遮罩；页面进入后台（`visibilitychange` / `pagehide`）时停掉 rAF 并结束接触，回到前台或 `pageshow` 后从当前姿态继续。GPU 创建或上传失败、上下文丢失时回退 SVG；恢复后重新上传保留的 canvas，不重新生成或解码。
 
-```bash
-node tools/bench-pet.cjs --baseline /tmp/mera-baseline.html --candidate dist/mera-lab.html --out /tmp/mera-pet-bench
-```
+本机无头 Chromium + SwiftShader 的定位测量（390×844 CSS px、DPR 2、`file://`）仅用于回归：
 
-默认 390×844@2x、无头 Chromium + SwiftShader、`file://` 离线包。冷启每个包先预热 1 次，再取 7 个全新浏览器样本，记录 navigationStart→`mera-ready` 的中位数与最长 long task。持续触控按 idle / head / tail / paw 四场景各 6 s、5 轮交替先后顺序；页面内 rAF 每帧派发一次合成触摸（相当于设备把高频触点合批到每帧），记录 FPS、rAF 间隔中位/P95/最长、慢帧占比、每帧 rAF 回调 JS 耗时和触点 zone 命中率。手势与字段定义见脚本开头注释，结果写入 `<out>/report.json`。无头浏览器的帧率用于同环境前后对比，手机 WebView 的实际帧率需在设备上测量。
+- 预烘焙路径首帧 `mera-ready` 多数在约 0.6–1.5 s；切到 WebGL2 约 4–8 s。同等资源完全由运行时生成时，切到 WebGL2 约 20–29 s。并行跑其他浏览器测试时会明显变慢；这些数字不是中位数，也不是手机预测。
+- 后台生成仍占用主线程：一次 5 s 的持续摸头正好覆盖 GPU 准备，期间只记录了 53 个 rAF 帧（约 10.6 fps），但最大软体位移达 119 世界单位且指针全程有效。随后生成的 10 个静态部件与 5 个表情单件和静止加载逐 canvas 哈希一致，未发现 SVG 临时形变污染纹理。
+- `cam.dpr` 上限是 2，即使 WebView 设备像素比为 2.8125，GPU 画布与纹理仍按 2 倍网格；质量验收必须看真实 canvas/物理像素，不能只看 CSS 尺寸。手机 GPU 上的切换延迟与持续帧率需要在 Adreno 等真实设备上测量。
 
-本轮在本机无头 Chromium/SwiftShader（390×844@2x，3 轮交替）实测，基线 `006f543` 包（sha256 `04dc4a3c…`）→ 候选包（sha256 `e227763b…`）：
-
-- 冷启 `mera-ready` 中位 635.8→530.9 ms（−16.5%；基线含 1 个 1007 ms 离群样本），最长 long task 中位 375→264 ms。
-- 持续触控 FPS 中位：idle 42.7→60.0；head 16.7→33.8（首个冷浏览器轮 19.6，另两轮 33.8/40.9）；tail 16.1→17.6；paw 18.0→48.3。
-- 同一批 11 组确定性探针（press/drag/dragdown/ear/tail/rub/fast/sweep/paw-pet/paw-pull/paw-release）在改动前后逐像素一致。
-
-局限：无头软件光栅的绝对 FPS 不能外推真机；head 首个冷浏览器轮明显低于稳态（首次触摸可能承担一次合成层预热）；tail 甩动时左右耳/尾/发丝仍走 `d` 路径回退，仍是重光栅热点；逐部件细粒度仿射回退未纳入本轮。
+`tools/bench-pet.cjs` 目前加载 `?embed=pet`（不带 `renderer`），测的是 SVG 嵌入路径，可继续用于冷启/触控回归；GPU 路径请用 `tools/check-pet-embed.cjs`（QA 独立验收）或单独传 `renderer=gpu&gpuAtlas=prebuilt` 的脚本。无头软件光栅的绝对帧率不能外推真机；早期只测 CPU 或精确定格探针的读数不计入真实互动性能。

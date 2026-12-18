@@ -6,7 +6,7 @@
 
 ## 直接体验
 
-下载 [单文件离线版](https://github.com/JK-LIL/mpet/raw/refs/heads/main/dist/mera-lab.html)，用现代浏览器打开即可。首次加载会根据 SVG 母版生成 GPU 纹理，并显示加载进度；生成完成后即可互动。
+下载 [单文件离线版](https://github.com/JK-LIL/mpet/raw/refs/heads/main/dist/mera-lab.html)，用现代浏览器打开即可。首次加载会根据 SVG 母版生成 GPU 纹理，并显示加载进度；生成完成后即可互动。Android 宿主可选用另一个本地脚本预载四张表情图集，让静态部件和表情单件仍在运行时生成；约定与构建命令见 [实验室说明](lab/README.md#android-webview-嵌入)。
 
 - 慢慢摸头或轻揉耳朵，观察耳朵、头发和表情的变化。
 - 触碰并追着尾巴摸，Mera 会躲避，连续逗弄后会微恼。
@@ -29,6 +29,13 @@ python3 -m http.server 8910 --bind 127.0.0.1
 
 ```bash
 node tools/bundle-lab.mjs
+```
+
+需要 Android 预烘焙快速路径时，另外生成与页面同目录的 `gpu-atlas-prebuilt.js`。四张无损 WebP 只写入临时目录，不把副本提交进仓库：
+
+```bash
+python3 tools/export-atlas-webp.py /tmp/mera-atlas-webp
+node tools/bundle-gpu-atlas.mjs /tmp/mera-atlas-webp
 ```
 
 脚部交互与表情测试：
