@@ -15,6 +15,10 @@
 
 默认自动选择 WebGL2；不支持 WebGL2 或检测到软件渲染时会使用 SVG。调参面板也可以手动切换渲染方式。
 
+## Android 原生资源
+
+[Android 项目](https://github.com/JK-LIL/mera-android) 的全屏角色使用 C++ 和 OpenGL ES 3。网页实验室保留可编辑的美术母版和互动参考。按[原生资源导出说明](tools/export-native-mera.md)可从这里的部件、表情和触摸掩码生成 Android 所需的无损 WebP 和模型头文件。
+
 ## 本地运行
 
 从项目根目录启动静态服务器：

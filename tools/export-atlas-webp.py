@@ -46,14 +46,14 @@ def library(name, signatures):
     return lib
 
 
-def read_png(lib, path, width, height):
+def read_png(lib, source, width, height):
     image = PngImage(version=PNG_IMAGE_VERSION)
-    data = path.read_bytes()
+    data = source.read_bytes() if isinstance(source, Path) else source
     try:
         if not lib.png_image_begin_read_from_memory(C.byref(image), data, len(data)):
             raise RuntimeError(image.message.decode())
         if (image.width, image.height) != (width, height):
-            raise RuntimeError("PNG dimensions differ from the atlas manifest")
+            raise RuntimeError("PNG dimensions differ from the manifest")
         image.format = PNG_FORMAT_RGBA
         pixels = C.create_string_buffer(width * height * 4)
         if not lib.png_image_finish_read(C.byref(image), None, pixels, 0, None):
@@ -95,11 +95,7 @@ def encode_and_verify(lib, pixels, width, height):
     return data
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output_dir", type=Path, help="Destination for the generated atlas-N.webp files")
-    args = parser.parse_args()
-
+def load_codecs():
     png = library("png16", [
         ("png_image_begin_read_from_memory", C.c_int, [C.POINTER(PngImage), C.c_void_p, C.c_size_t]),
         ("png_image_finish_read", C.c_int, [C.POINTER(PngImage), C.c_void_p, C.c_void_p, C.c_int32, C.c_void_p]),
@@ -111,6 +107,14 @@ def main():
         ("WebPDecodeRGBA", C.c_void_p, [C.c_void_p, C.c_size_t, C.POINTER(C.c_int), C.POINTER(C.c_int)]),
         ("WebPFree", None, [C.c_void_p]),
     ])
+    return png, webp
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_dir", type=Path, help="Destination for the generated atlas-N.webp files")
+    args = parser.parse_args()
+    png, webp = load_codecs()
     version = webp.WebPGetEncoderVersion()
     print(f"libwebp {version >> 16}.{(version >> 8) & 255}.{version & 255}")
     manifest = json.loads((ATLAS_DIR / "atlas.json").read_text(encoding="utf-8"))
