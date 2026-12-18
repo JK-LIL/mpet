@@ -212,3 +212,23 @@ MERA_QA_BUNDLE=dist/mera-lab.html MERA_QA_COMPARE=/tmp/mera-r9/report.json node 
 MERA_QA_BUNDLE=dist/mera-r10.html node tools/check-motion-speed.cjs /tmp/mera-r10-motion
 node tools/check-motion-speed.cjs /tmp/mera-r11-motion
 ```
+
+## 互动页性能基准（embed=pet）
+
+`?embed=pet` 的部件级位姿用 CSS `transform` 写入（不再改 SVG `transform` 属性），几何与数值不变，但 Chromium 可以复用已光栅化的部件内容，避免每帧整部件重绘；`getScreenCTM()` 仍反映最终位姿，读取 `getAttribute('transform')` 的旧脚本在 pet 模式应改用 `getScreenCTM()` / `DOMMatrix`。普通 Lab 与头像嵌入保持原属性写法。页面进入后台（`visibilitychange` / `pagehide`）时停掉 rAF 并结束接触，回到前台或 `pageshow` 后从当前姿态继续；`meraReady` / `mera-ready` 的就绪约定不变。
+
+冷启与持续触控前后对照（同机、独占浏览器、只读）：
+
+```bash
+node tools/bench-pet.cjs --baseline /tmp/mera-baseline.html --candidate dist/mera-lab.html --out /tmp/mera-pet-bench
+```
+
+默认 390×844@2x、无头 Chromium + SwiftShader、`file://` 离线包。冷启每个包先预热 1 次，再取 7 个全新浏览器样本，记录 navigationStart→`mera-ready` 的中位数与最长 long task。持续触控按 idle / head / tail / paw 四场景各 6 s、5 轮交替先后顺序；页面内 rAF 每帧派发一次合成触摸（相当于设备把高频触点合批到每帧），记录 FPS、rAF 间隔中位/P95/最长、慢帧占比、每帧 rAF 回调 JS 耗时和触点 zone 命中率。手势与字段定义见脚本开头注释，结果写入 `<out>/report.json`。无头浏览器的帧率用于同环境前后对比，手机 WebView 的实际帧率需在设备上测量。
+
+本轮在本机无头 Chromium/SwiftShader（390×844@2x，3 轮交替）实测，基线 `006f543` 包（sha256 `04dc4a3c…`）→ 候选包（sha256 `e227763b…`）：
+
+- 冷启 `mera-ready` 中位 635.8→530.9 ms（−16.5%；基线含 1 个 1007 ms 离群样本），最长 long task 中位 375→264 ms。
+- 持续触控 FPS 中位：idle 42.7→60.0；head 16.7→33.8（首个冷浏览器轮 19.6，另两轮 33.8/40.9）；tail 16.1→17.6；paw 18.0→48.3。
+- 同一批 11 组确定性探针（press/drag/dragdown/ear/tail/rub/fast/sweep/paw-pet/paw-pull/paw-release）在改动前后逐像素一致。
+
+局限：无头软件光栅的绝对 FPS 不能外推真机；head 首个冷浏览器轮明显低于稳态（首次触摸可能承担一次合成层预热）；tail 甩动时左右耳/尾/发丝仍走 `d` 路径回退，仍是重光栅热点；逐部件细粒度仿射回退未纳入本轮。

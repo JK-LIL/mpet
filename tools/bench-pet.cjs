@@ -18,10 +18,10 @@
  *   tail：围绕尾心半径 32 CSS px、周期 0.4 s 的圆周
  *   paw ：0.28 s 内向下拉 82 px，保持并小摆 0.5 s，抬起 0.26 s，周期 1.1 s
  *   idle：无触点
- * 指标：唯一 rAF 计数→FPS；相邻 rAF 间隔中位/P95/最长；>25 ms、>33.4 ms 慢帧占比；rAF 回调 JS 耗时
- *       均值/P95（应用 + 驱动）；触点 zone 命中率（前两者）。每轮结果与中位数写入 <out>/report.json。
+ * 指标：唯一 rAF 计数→FPS；相邻 rAF 间隔中位/P95/最长；>25 ms、>33.4 ms 慢帧占比；每帧 rAF 回调 JS 耗时
+ *       （应用+驱动的回调总耗时 ÷ rAF 帧数）与单回调 P95；触点 zone 命中率。每轮结果与中位数写入 <out>/report.json。
  *
- * 无头 SwiftShader 用 CPU 光栅 SVG，绝对 FPS 低于真机 GPU 光栅；本脚本只用于同机同手势的前后对照。
+ * 无头 Chromium 的光栅环境与手机 WebView 不同。请只对比同机同手势下的数据。
  * 正式对照建议 5 轮交替先后顺序，取各轮中位数。
  */
 'use strict';
@@ -324,10 +324,9 @@ async function runTouch({scenario, seconds, warmup}) {
   });
 }
 
-async function measureTouch(bundle, scenario, {seconds, warmup}) {
-  const browser = await launchChromium();
+async function measureTouch(browser, bundle, scenario, {seconds, warmup}) {
+  const context = await makeContext(browser);
   try {
-    const context = await makeContext(browser);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(String(error.message)));
@@ -347,12 +346,14 @@ async function measureTouch(bundle, scenario, {seconds, warmup}) {
     await page.waitForTimeout(300);
     const result = await page.evaluate(runTouch, {scenario, seconds, warmup});
     const callbacks = await page.evaluate(() => window.__benchCallbacks || []);
-    result.callbackMeanMs = round(mean(callbacks), 2);
+    // 每帧有两类回调（应用 frame 与基准驱动）：按 rAF 帧数摊平得到每帧 JS 耗时。
+    result.frameJsMeanMs = round(callbacks.reduce((sum, value) => sum + value, 0) / Math.max(1, result.frames), 2);
     result.callbackP95Ms = round(percentile(callbacks, 0.95), 2);
     result.errors = errors;
-    await context.close();
     return result;
-  } finally { await browser.close(); }
+  } finally {
+    await context.close();
+  }
 }
 
 function summarizeCold(samples) {
@@ -370,7 +371,7 @@ function summarizeCold(samples) {
 }
 
 function summarizeTouch(samples) {
-  const keys = ['fps', 'gapP50', 'gapP95', 'gapMax', 'slow25Pct', 'slow33Pct', 'callbackMeanMs', 'callbackP95Ms', 'zoneHitPct'];
+  const keys = ['fps', 'gapP50', 'gapP95', 'gapMax', 'slow25Pct', 'slow33Pct', 'frameJsMeanMs', 'callbackP95Ms', 'zoneHitPct'];
   const out = {rounds: samples.length};
   for (const key of keys) {
     const values = samples.map(s => s[key]).filter(Number.isFinite);
@@ -419,14 +420,18 @@ async function main() {
     for (const scenario of options.scenarios) {
       const bag = report.touch[scenario] ||= {};
       for (const name of names) bag[name] = [];
-      for (let roundIndex = 0; roundIndex < options.touchRounds; roundIndex++) {
-        const order = roundIndex % 2 ? names.slice().reverse() : names.slice(); // 奇偶轮反向，抵消温度/缓存漂移
-        for (const name of order) {
-          const sample = await measureTouch(bundles[name], scenario, {seconds: options.seconds, warmup: options.warmup});
-          bag[name].push(sample);
-          console.log(`touch ${scenario} round ${roundIndex + 1}/${options.touchRounds} ${name}: ${sample.fps} fps · p95 ${sample.gapP95}ms · hit ${sample.zoneHitPct}%`);
+      // 每个场景共用一个浏览器进程（每次测量仍用全新 context/page），省去反复启动开销。
+      const browser = await launchChromium();
+      try {
+        for (let roundIndex = 0; roundIndex < options.touchRounds; roundIndex++) {
+          const order = roundIndex % 2 ? names.slice().reverse() : names.slice(); // 奇偶轮反向，抵消温度/缓存漂移
+          for (const name of order) {
+            const sample = await measureTouch(browser, bundles[name], scenario, {seconds: options.seconds, warmup: options.warmup});
+            bag[name].push(sample);
+            console.log(`touch ${scenario} round ${roundIndex + 1}/${options.touchRounds} ${name}: ${sample.fps} fps · p95 ${sample.gapP95}ms · hit ${sample.zoneHitPct}%`);
+          }
         }
-      }
+      } finally { await browser.close(); }
       for (const name of names) bag[`${name}Summary`] = summarizeTouch(bag[name]);
     }
   }
@@ -442,7 +447,8 @@ async function main() {
     for (const scenario of Object.keys(report.touch)) {
       for (const name of names) {
         const s = report.touch[scenario][`${name}Summary`];
-        console.log(`${scenario.padEnd(4)} ${name.padEnd(9)} FPS ${s.fpsMedian} · P50 ${s.gapP50Median}ms · P95 ${s.gapP95Median}ms · >33ms ${s.slow33PctMedian}% · 命中 ${s.zoneHitPctMedian}% · JS ${s.callbackMeanMsMedian}ms`);
+        const hit = Number.isFinite(s.zoneHitPctMedian) ? ` · 命中 ${s.zoneHitPctMedian}%` : '';
+        console.log(`${scenario.padEnd(4)} ${name.padEnd(9)} FPS ${s.fpsMedian} · P50 ${s.gapP50Median}ms · P95 ${s.gapP95Median}ms · >33ms ${s.slow33PctMedian}%${hit} · JS/帧 ${s.frameJsMeanMsMedian}ms`);
       }
     }
   }
